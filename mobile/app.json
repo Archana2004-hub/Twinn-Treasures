@@ -30,6 +30,9 @@
         "android.permission.VIBRATE",
         "android.permission.POST_NOTIFICATIONS"
       ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -49,6 +52,12 @@
           "color": "#B55261"
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "784f9296-e8f6-495d-8095-a64b047d5e3c"
+      }
+    },
+    "owner": "alagarrajas"
   }
 }
