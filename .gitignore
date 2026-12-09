@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment variables
+.env
+**/.env
+
+# Expo / Mobile build artifacts
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+*.aab
+*.apk
+*.jks
+*.keystore
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
