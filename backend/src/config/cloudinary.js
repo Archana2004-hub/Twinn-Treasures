@@ -95,13 +95,17 @@ async function deleteFromCloudinary(publicId) {
 
   if (!configureCloudinary()) return;
   try {
-    await cloudinary.uploader.destroy(publicId);
-  } catch {
-    // Ignore cleanup errors for deleted remote assets
+    await cloudinary.uploader.destroy(publicId, {
+      resource_type: 'image',
+      invalidate: true,
+    });
+  } catch (err) {
+    console.error('Cloudinary destroy failed for', publicId, err?.message || err);
   }
 }
 
 module.exports = {
+  isConfigured,
   configureCloudinary,
   uploadBufferToCloudinary,
   deleteFromCloudinary,

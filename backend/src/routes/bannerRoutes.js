@@ -128,7 +128,12 @@ router.put(
           await deleteFromCloudinary(oldPublicId);
         }
       } else if (bodyImageUrl) {
-        banner.imageUrl = String(bodyImageUrl).trim();
+        const nextUrl = String(bodyImageUrl).trim();
+        if (nextUrl !== banner.imageUrl && banner.imagePublicId) {
+          await deleteFromCloudinary(banner.imagePublicId);
+          banner.imagePublicId = '';
+        }
+        banner.imageUrl = nextUrl;
         if (bodyPublicId !== undefined) {
           banner.imagePublicId = String(bodyPublicId).trim();
         }

@@ -234,7 +234,12 @@ router.put(
           await deleteFromCloudinary(oldPublicId);
         }
       } else if (bodyImageUrl) {
-        product.imageUrl = String(bodyImageUrl).trim();
+        const nextUrl = String(bodyImageUrl).trim();
+        if (nextUrl !== product.imageUrl && product.imagePublicId) {
+          await deleteFromCloudinary(product.imagePublicId);
+          product.imagePublicId = '';
+        }
+        product.imageUrl = nextUrl;
         if (bodyPublicId !== undefined) {
           product.imagePublicId = String(bodyPublicId).trim();
         }

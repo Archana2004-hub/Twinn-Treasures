@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,9 +11,6 @@ import {
   RefreshControl,
   ScrollView,
   Alert,
-  Dimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,6 +23,7 @@ import { openInstagramProfile, SHOP_INSTAGRAM_HANDLE } from '../../services/supp
 import { CARD_SHADOW, COLORS, PRODUCT_CATEGORIES } from '../../theme/theme';
 import { Banner, Product } from '../../types';
 import { BrandLogo } from '../../components/BrandLogo';
+import { BannerCarousel } from '../../components/BannerCarousel';
 import { SupportFloatingButtons } from '../../components/SupportBar';
 
 export type ShopStackParamList = {
@@ -34,9 +32,6 @@ export type ShopStackParamList = {
 };
 
 type Props = NativeStackScreenProps<ShopStackParamList, 'ShopHome'>;
-
-const { width: SCREEN_W } = Dimensions.get('window');
-const SLIDE_WIDTH = SCREEN_W - 32;
 
 const CATEGORY_TILES: Record<
   string,
@@ -55,13 +50,11 @@ export function ShopScreen({ navigation }: Props) {
   const { addToCart } = useCart();
   const [products, setProducts] = useState<Product[]>([]);
   const [banners, setBanners] = useState<Banner[]>([]);
-  const [activeSlide, setActiveSlide] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [addingId, setAddingId] = useState<string | null>(null);
-  const sliderRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
   const fetchBanners = useCallback(async () => {
     try {
@@ -92,6 +85,10 @@ export function ShopScreen({ navigation }: Props) {
     [search, selectedCategory]
   );
 
+  useEffect(() => {
+    fetchBanners();
+  }, [fetchBanners]);
+
   useFocusEffect(
     useCallback(() => {
       fetchBanners();
@@ -104,25 +101,6 @@ export function ShopScreen({ navigation }: Props) {
     }, 220);
     return () => clearTimeout(timer);
   }, [search, selectedCategory, fetchProducts]);
-
-  useEffect(() => {
-    if (banners.length <= 1) return;
-    const interval = setInterval(() => {
-      setActiveSlide((prev) => {
-        const next = (prev + 1) % banners.length;
-        sliderRef.current?.scrollTo({ x: next * SLIDE_WIDTH, animated: true });
-        return next;
-      });
-    }, 4200);
-    return () => clearInterval(interval);
-  }, [banners.length]);
-
-  const handleSlideScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(e.nativeEvent.contentOffset.x / SLIDE_WIDTH);
-    if (!Number.isNaN(index)) {
-      setActiveSlide(Math.max(0, Math.min(index, banners.length - 1)));
-    }
-  };
 
   const handleQuickAction = async (product: Product) => {
     if (product.hasVariants && product.variants?.length > 0) {
@@ -213,53 +191,7 @@ export function ShopScreen({ navigation }: Props) {
       </ScrollView>
 
       {/* Admin-Managed Home Slide Carousel */}
-      {banners.length > 0 ? (
-        <View style={styles.sliderWrap}>
-          <ScrollView
-            ref={sliderRef}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={handleSlideScrollEnd}
-            style={{ width: SLIDE_WIDTH }}
-          >
-            {banners.map((slide) => (
-              <View key={slide._id} style={[styles.slideCard, { width: SLIDE_WIDTH }]}>
-                <Image
-                  source={{ uri: slide.imageUrl }}
-                  style={styles.slideImage}
-                  resizeMode="cover"
-                />
-                {slide.title || slide.subtitle ? (
-                  <View style={styles.slideOverlay}>
-                    {slide.title ? (
-                      <Text style={styles.slideTitle} numberOfLines={1}>
-                        {slide.title}
-                      </Text>
-                    ) : null}
-                    {slide.subtitle ? (
-                      <Text style={styles.slideSub} numberOfLines={1}>
-                        {slide.subtitle}
-                      </Text>
-                    ) : null}
-                  </View>
-                ) : null}
-              </View>
-            ))}
-          </ScrollView>
-
-          {banners.length > 1 ? (
-            <View style={styles.dotRow}>
-              {banners.map((b, i) => (
-                <View
-                  key={b._id}
-                  style={[styles.dot, i === activeSlide && styles.dotActive]}
-                />
-              ))}
-            </View>
-          ) : null}
-        </View>
-      ) : null}
+      <BannerCarousel banners={banners} />
 
       {/* Section Title */}
       <View style={styles.sectionHeaderRow}>
@@ -375,7 +307,7 @@ export function ShopScreen({ navigation }: Props) {
           keyExtractor={(item) => item._id}
           renderItem={renderProduct}
           contentContainerStyle={styles.listContent}
-          ListHeaderComponent={renderStoreHeader}
+          ListHeaderComponent={renderStoreHeader()}
           ListFooterComponent={renderStoreFooter}
           refreshControl={
             <RefreshControl
