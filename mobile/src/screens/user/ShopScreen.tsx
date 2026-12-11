@@ -103,7 +103,11 @@ export function ShopScreen({ navigation }: Props) {
   }, [search, selectedCategory, fetchProducts]);
 
   const handleQuickAction = async (product: Product) => {
-    if (product.hasVariants && product.variants?.length > 0) {
+    const isConfigurable =
+      Boolean(product.hasVariants && product.variants?.length > 0) ||
+      Boolean(product.bouquetConfig?.enabled) ||
+      Boolean(product.hamperConfig?.enabled);
+    if (isConfigurable) {
       navigation.navigate('ProductDetail', { product });
       return;
     }
@@ -225,6 +229,17 @@ export function ShopScreen({ navigation }: Props) {
   const renderProduct = ({ item }: { item: Product }) => {
     const outOfStock = item.stock <= 0 || !item.isAvailable;
     const hasVariants = item.hasVariants && item.variants && item.variants.length > 0;
+    const isBouquet = Boolean(item.bouquetConfig?.enabled);
+    const isHamper = Boolean(item.hamperConfig?.enabled);
+    const isConfigurable = hasVariants || isBouquet || isHamper;
+
+    const metaLabel = isBouquet
+      ? 'Natural & Artificial • Custom Roses'
+      : isHamper
+      ? 'Girls & Boys • Checklist'
+      : hasVariants
+      ? `${item.variants.filter((v) => v.isAvailable !== false).length} options / sizes`
+      : item.packInfo || 'Ready to ship';
 
     return (
       <TouchableOpacity
@@ -236,7 +251,7 @@ export function ShopScreen({ navigation }: Props) {
           <Image source={{ uri: item.imageUrl }} style={styles.productImage} />
           <View style={styles.priceBadge}>
             <Text style={styles.priceBadgeText}>
-              {hasVariants ? `From ₹${item.price}` : `₹${item.price}`}
+              {isConfigurable ? `From ₹${item.price}` : `₹${item.price}`}
             </Text>
           </View>
           {item.isCustomizable ? (
@@ -262,11 +277,7 @@ export function ShopScreen({ navigation }: Props) {
           <View style={styles.cardFooter}>
             <View style={styles.metaPill}>
               <Ionicons name="pricetag-outline" size={13} color={COLORS.primaryDark} />
-              <Text style={styles.metaPillText}>
-                {hasVariants
-                  ? `${item.variants.filter((v) => v.isAvailable !== false).length} options / sizes`
-                  : item.packInfo || 'Ready to ship'}
-              </Text>
+              <Text style={styles.metaPillText}>{metaLabel}</Text>
             </View>
 
             <TouchableOpacity
@@ -279,10 +290,10 @@ export function ShopScreen({ navigation }: Props) {
               ) : (
                 <>
                   <Text style={styles.ctaText}>
-                    {hasVariants ? 'Choose Options' : 'Add to Bag'}
+                    {isConfigurable ? 'Choose Options' : 'Add to Bag'}
                   </Text>
                   <Ionicons
-                    name={hasVariants ? 'arrow-forward' : 'bag-add-outline'}
+                    name={isConfigurable ? 'arrow-forward' : 'bag-add-outline'}
                     size={14}
                     color="#FFFFFF"
                   />

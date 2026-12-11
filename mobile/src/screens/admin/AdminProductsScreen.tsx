@@ -143,6 +143,10 @@ export function AdminProductsScreen({ navigation }: Props) {
         )
       : [];
 
+    const isBouquet = Boolean(item.bouquetConfig?.enabled);
+    const isHamper = Boolean(item.hamperConfig?.enabled);
+    const isConfigurable = item.hasVariants || isBouquet || isHamper;
+
     const showQuickOptionToggles =
       uniqueOptions.length > 1 ||
       (uniqueOptions.length === 1 && uniqueOptions[0] !== 'Standard Frame');
@@ -157,7 +161,7 @@ export function AdminProductsScreen({ navigation }: Props) {
               {item.name}
             </Text>
             <Text style={styles.price}>
-              {item.hasVariants ? `From ₹${item.price.toFixed(2)}` : `₹${item.price.toFixed(2)}`}
+              {isConfigurable ? `From ₹${item.price.toFixed(2)}` : `₹${item.price.toFixed(2)}`}
             </Text>
           </View>
           <View style={styles.switchWrap}>
@@ -172,6 +176,22 @@ export function AdminProductsScreen({ navigation }: Props) {
             />
           </View>
         </View>
+
+        {isBouquet && item.bouquetConfig ? (
+          <View style={styles.optionToggleWrap}>
+            <Text style={styles.optionHeader}>
+              Bouquet Config: {item.bouquetConfig.types.map((t) => `${t.name} ₹${t.perRosePrice}/rose`).join(' • ')}
+            </Text>
+          </View>
+        ) : null}
+
+        {isHamper && item.hamperConfig ? (
+          <View style={styles.optionToggleWrap}>
+            <Text style={styles.optionHeader}>
+              Hamper Checklist: {item.hamperConfig.groups.map((g) => `${g.name} (${g.items.length} items)`).join(' • ')}
+            </Text>
+          </View>
+        ) : null}
 
         {showQuickOptionToggles ? (
           <View style={styles.optionToggleWrap}>

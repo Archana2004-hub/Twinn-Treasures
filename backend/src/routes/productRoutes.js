@@ -7,7 +7,11 @@ const {
   uploadBufferToCloudinary,
   deleteFromCloudinary,
 } = require('../config/cloudinary');
-const { parseVariantsPayload } = require('../utils/variantHelper');
+const {
+  parseVariantsPayload,
+  parseBouquetConfigPayload,
+  parseHamperConfigPayload,
+} = require('../utils/variantHelper');
 
 const router = express.Router();
 
@@ -104,6 +108,8 @@ router.post(
         isCustomizable,
         hasVariants,
         variants: rawVariants,
+        bouquetConfig: rawBouquetConfig,
+        hamperConfig: rawHamperConfig,
         stock,
         isAvailable,
         imageUrl: bodyImageUrl,
@@ -131,10 +137,15 @@ router.post(
       }
 
       const parsedVariants = parseVariantsPayload(rawVariants);
-      const variantsEnabled = parseBoolean(
-        hasVariants,
-        Boolean(parsedVariants && parsedVariants.length > 0)
-      );
+      const parsedBouquet = parseBouquetConfigPayload(rawBouquetConfig);
+      const parsedHamper = parseHamperConfigPayload(rawHamperConfig);
+      const variantsEnabled =
+        parsedBouquet?.enabled || parsedHamper?.enabled
+          ? false
+          : parseBoolean(
+              hasVariants,
+              Boolean(parsedVariants && parsedVariants.length > 0)
+            );
 
       const product = await Product.create({
         name,
@@ -146,6 +157,8 @@ router.post(
         isCustomizable: parseBoolean(isCustomizable, false),
         hasVariants: variantsEnabled,
         variants: variantsEnabled ? parsedVariants || [] : [],
+        ...(parsedBouquet ? { bouquetConfig: parsedBouquet } : {}),
+        ...(parsedHamper ? { hamperConfig: parsedHamper } : {}),
         stock: Number(stock ?? 0),
         isAvailable: parseBoolean(isAvailable, true),
         imageUrl,
@@ -185,6 +198,8 @@ router.put(
         isCustomizable,
         hasVariants,
         variants: rawVariants,
+        bouquetConfig: rawBouquetConfig,
+        hamperConfig: rawHamperConfig,
         stock,
         isAvailable,
         imageUrl: bodyImageUrl,
@@ -202,6 +217,8 @@ router.put(
       }
 
       const parsedVariants = parseVariantsPayload(rawVariants);
+      const parsedBouquet = parseBouquetConfigPayload(rawBouquetConfig);
+      const parsedHamper = parseHamperConfigPayload(rawHamperConfig);
       if (hasVariants !== undefined) {
         product.hasVariants = parseBoolean(hasVariants, product.hasVariants);
       }
@@ -209,6 +226,18 @@ router.put(
         product.variants = parsedVariants;
         if (hasVariants === undefined) {
           product.hasVariants = parsedVariants.length > 0;
+        }
+      }
+      if (parsedBouquet !== undefined) {
+        product.bouquetConfig = parsedBouquet;
+        if (parsedBouquet.enabled) {
+          product.hasVariants = false;
+        }
+      }
+      if (parsedHamper !== undefined) {
+        product.hamperConfig = parsedHamper;
+        if (parsedHamper.enabled) {
+          product.hasVariants = false;
         }
       }
       if (!product.hasVariants) {

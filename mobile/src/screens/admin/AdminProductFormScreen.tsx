@@ -24,8 +24,24 @@ import {
   TOKEN_STORAGE_KEY,
 } from '../../services/apiClient';
 import { COLORS, PRODUCT_CATEGORIES } from '../../theme/theme';
-import { ProductVariant } from '../../types';
+import { BouquetConfig, HamperConfig, ProductVariant } from '../../types';
+import {
+  AdminBouquetEditor,
+  DEFAULT_BOUQUET_COLORS,
+  DEFAULT_BOUQUET_CUSTOM_ITEMS,
+  DEFAULT_BOUQUET_TYPES,
+  EditableAddonRow,
+  EditableBouquetColor,
+  EditableBouquetType,
+} from '../../components/AdminBouquetEditor';
+import {
+  AdminHamperEditor,
+  DEFAULT_HAMPER_GROUPS,
+  EditableHamperGroup,
+} from '../../components/AdminHamperEditor';
 import { AdminProductsStackParamList } from './AdminProductsScreen';
+
+type PricingMode = 'single' | 'variants' | 'bouquet' | 'hamper';
 
 type Props = NativeStackScreenProps<AdminProductsStackParamList, 'AdminProductForm'>;
 
@@ -57,7 +73,7 @@ const PRESET_ROSE_BOUQUET: EditableVariantRow[] = [
 
 const PRESET_CARDS: EditableVariantRow[] = [
   { option: 'Mini Card', size: 'Standard', price: '49', stock: '40', isAvailable: true },
-  { option: 'Only Text', size: 'Standard', price: '89', stock: '30', isAvailable: true },
+  { option: 'Only Text Card', size: 'Standard', price: '89', stock: '30', isAvailable: true },
   {
     option: 'Custom Photo or Sticker + Text',
     size: 'Standard',
@@ -72,6 +88,9 @@ const PRESET_CARDS: EditableVariantRow[] = [
     stock: '20',
     isAvailable: true,
   },
+  { option: 'Birthday Special Card', size: 'Folding', price: '149', stock: '30', isAvailable: true },
+  { option: 'Anniversary Love Card', size: 'Folding', price: '179', stock: '25', isAvailable: true },
+  { option: 'Explosion / Pop-Up Card', size: 'Deluxe', price: '299', stock: '15', isAvailable: true },
 ];
 
 const PRESET_FRAMES: EditableVariantRow[] = [
@@ -143,9 +162,15 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
   const [isAvailable, setIsAvailable] = useState(
     editingProduct ? editingProduct.isAvailable : true
   );
-  const [hasVariants, setHasVariants] = useState(
-    editingProduct?.hasVariants ?? false
-  );
+  const initialMode: PricingMode = editingProduct?.bouquetConfig?.enabled
+    ? 'bouquet'
+    : editingProduct?.hamperConfig?.enabled
+    ? 'hamper'
+    : editingProduct?.hasVariants
+    ? 'variants'
+    : 'single';
+  const [pricingMode, setPricingMode] = useState<PricingMode>(initialMode);
+  const hasVariants = pricingMode === 'variants';
   const [variants, setVariants] = useState<EditableVariantRow[]>(
     editingProduct?.variants?.length
       ? editingProduct.variants.map((v: ProductVariant) => ({
@@ -157,6 +182,62 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
           isAvailable: v.isAvailable !== false,
         }))
       : [{ option: '', size: '', price: '', stock: '10', isAvailable: true }]
+  );
+
+  const [bouquetTypes, setBouquetTypes] = useState<EditableBouquetType[]>(
+    editingProduct?.bouquetConfig?.types?.length
+      ? editingProduct.bouquetConfig.types.map((t) => ({
+          _id: t._id,
+          name: t.name,
+          perRosePrice: String(t.perRosePrice ?? 30),
+          photoExtraPrice: String(t.photoExtraPrice ?? 100),
+          chocolateExtraPrice: String(t.chocolateExtraPrice ?? 120),
+          customBasePrice: String(t.customBasePrice ?? 50),
+          minRoses: String(t.minRoses ?? 1),
+          maxRoses: String(t.maxRoses ?? 50),
+          isAvailable: t.isAvailable !== false,
+        }))
+      : DEFAULT_BOUQUET_TYPES
+  );
+  const [bouquetColors, setBouquetColors] = useState<EditableBouquetColor[]>(
+    editingProduct?.bouquetConfig?.colors?.length
+      ? editingProduct.bouquetConfig.colors.map((c) => ({
+          _id: c._id,
+          name: c.name,
+          isAvailable: c.isAvailable !== false,
+        }))
+      : DEFAULT_BOUQUET_COLORS
+  );
+  const [bouquetCustomItems, setBouquetCustomItems] = useState<EditableAddonRow[]>(
+    editingProduct?.bouquetConfig?.customItems?.length
+      ? editingProduct.bouquetConfig.customItems.map((it) => ({
+          _id: it._id,
+          name: it.name,
+          price: String(it.price ?? 0),
+          isAvailable: it.isAvailable !== false,
+        }))
+      : DEFAULT_BOUQUET_CUSTOM_ITEMS
+  );
+
+  const [hamperAllowCustom, setHamperAllowCustom] = useState<boolean>(
+    editingProduct?.hamperConfig?.allowCustomOption ?? true
+  );
+  const [hamperGroups, setHamperGroups] = useState<EditableHamperGroup[]>(
+    editingProduct?.hamperConfig?.groups?.length
+      ? editingProduct.hamperConfig.groups.map((g) => ({
+          _id: g._id,
+          name: g.name,
+          basePrice: String(g.basePrice ?? 0),
+          customExtraPrice: String(g.customExtraPrice ?? 0),
+          isAvailable: g.isAvailable !== false,
+          items: (g.items || []).map((it) => ({
+            _id: it._id,
+            name: it.name,
+            price: String(it.price ?? 0),
+            isAvailable: it.isAvailable !== false,
+          })),
+        }))
+      : DEFAULT_HAMPER_GROUPS
   );
 
   const [imageUrl, setImageUrl] = useState(editingProduct?.imageUrl || '');
@@ -216,9 +297,21 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
     }
 
     let formattedVariants: ProductVariant[] = [];
-    if (hasVariants) {
+    let bouquetConfigPayload: BouquetConfig = {
+      enabled: false,
+      types: [],
+      colors: [],
+      customItems: [],
+    };
+    let hamperConfigPayload: HamperConfig = {
+      enabled: false,
+      allowCustomOption: true,
+      groups: [],
+    };
+
+    if (pricingMode === 'variants') {
       if (variants.length === 0) {
-        Alert.alert('Validation Error', 'Add at least one Option / Size rate row.');
+        Alert.alert('Validation Error', 'Add at least one Option / Card / Size rate row.');
         return;
       }
       for (let i = 0; i < variants.length; i += 1) {
@@ -248,6 +341,80 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
           isAvailable: row.isAvailable,
         });
       }
+    } else if (pricingMode === 'bouquet') {
+      const cleanedTypes = bouquetTypes
+        .filter((t) => t.name.trim())
+        .map((t) => ({
+          ...(t._id ? { _id: t._id } : {}),
+          name: t.name.trim(),
+          perRosePrice: Math.max(0, Number(t.perRosePrice) || 0),
+          photoExtraPrice: Math.max(0, Number(t.photoExtraPrice) || 0),
+          chocolateExtraPrice: Math.max(0, Number(t.chocolateExtraPrice) || 0),
+          customBasePrice: Math.max(0, Number(t.customBasePrice) || 0),
+          minRoses: Math.max(1, parseInt(t.minRoses || '1', 10) || 1),
+          maxRoses: Math.max(1, parseInt(t.maxRoses || '50', 10) || 50),
+          isAvailable: t.isAvailable,
+        }));
+      if (cleanedTypes.length === 0) {
+        Alert.alert('Validation Error', 'Add at least one bouquet type (Natural/Artificial).');
+        return;
+      }
+      const numStock = Number(stock.trim() || '50');
+      if (Number.isNaN(numStock) || numStock < 0) {
+        Alert.alert('Validation Error', 'Enter a valid stock quantity.');
+        return;
+      }
+      bouquetConfigPayload = {
+        enabled: true,
+        types: cleanedTypes,
+        colors: bouquetColors
+          .filter((c) => c.name.trim())
+          .map((c) => ({
+            ...(c._id ? { _id: c._id } : {}),
+            name: c.name.trim(),
+            isAvailable: c.isAvailable,
+          })),
+        customItems: bouquetCustomItems
+          .filter((it) => it.name.trim())
+          .map((it) => ({
+            ...(it._id ? { _id: it._id } : {}),
+            name: it.name.trim(),
+            price: Math.max(0, Number(it.price) || 0),
+            isAvailable: it.isAvailable,
+          })),
+      };
+    } else if (pricingMode === 'hamper') {
+      const cleanedGroups = hamperGroups
+        .filter((g) => g.name.trim())
+        .map((g) => ({
+          ...(g._id ? { _id: g._id } : {}),
+          name: g.name.trim(),
+          basePrice: Math.max(0, Number(g.basePrice) || 0),
+          customExtraPrice: Math.max(0, Number(g.customExtraPrice) || 0),
+          isAvailable: g.isAvailable,
+          items: g.items
+            .filter((it) => it.name.trim())
+            .map((it) => ({
+              ...(it._id ? { _id: it._id } : {}),
+              name: it.name.trim(),
+              price: Math.max(0, Number(it.price) || 0),
+              isAvailable: it.isAvailable,
+            })),
+        }));
+      if (cleanedGroups.length === 0) {
+        Alert.alert('Validation Error', 'Add at least one hamper group (Girls/Boys).');
+        return;
+      }
+      const numStock = Number(stock.trim() || '50');
+      if (Number.isNaN(numStock) || numStock < 0) {
+        Alert.alert('Validation Error', 'Enter a valid stock quantity.');
+        return;
+      }
+      hamperConfigPayload = {
+        enabled: true,
+        allowCustomOption: hamperAllowCustom,
+        groups: cleanedGroups,
+      };
     } else {
       const numPrice = Number(price.trim());
       const numStock = Number(stock.trim());
@@ -264,13 +431,16 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
     try {
       setSaving(true);
       const endpoint = isEditing ? `/products/${editingProduct!._id}` : '/products';
+      const stockNum =
+        pricingMode === 'variants' ? 0 : Math.max(0, Number(stock.trim() || '50'));
+      const priceNum = pricingMode === 'single' ? Number(price.trim()) : 0;
 
       if (pickedAsset) {
         const formData = new FormData();
         formData.append('name', name.trim());
         formData.append('description', description.trim());
-        formData.append('price', hasVariants ? '0' : String(Number(price.trim())));
-        formData.append('stock', hasVariants ? '0' : String(Number(stock.trim())));
+        formData.append('price', String(priceNum));
+        formData.append('stock', String(stockNum));
         formData.append('category', category);
         formData.append('brand', brand.trim() || 'Twinn Treasures');
         formData.append('packInfo', packInfo.trim() || 'Gift Boxed');
@@ -278,6 +448,8 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
         formData.append('isAvailable', String(isAvailable));
         formData.append('hasVariants', String(hasVariants));
         formData.append('variants', JSON.stringify(formattedVariants));
+        formData.append('bouquetConfig', JSON.stringify(bouquetConfigPayload));
+        formData.append('hamperConfig', JSON.stringify(hamperConfigPayload));
 
         const filename = pickedAsset.fileName || `gift-${Date.now()}.jpg`;
         const mimeType = pickedAsset.mimeType || 'image/jpeg';
@@ -305,8 +477,8 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
         const payload = {
           name: name.trim(),
           description: description.trim(),
-          price: hasVariants ? 0 : Number(price.trim()),
-          stock: hasVariants ? 0 : Number(stock.trim()),
+          price: priceNum,
+          stock: stockNum,
           category,
           brand: brand.trim() || 'Twinn Treasures',
           packInfo: packInfo.trim() || 'Gift Boxed',
@@ -314,6 +486,8 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
           isAvailable,
           hasVariants,
           variants: formattedVariants,
+          bouquetConfig: bouquetConfigPayload,
+          hamperConfig: hamperConfigPayload,
           imageUrl: imageUrl.trim(),
         };
 
@@ -443,22 +617,40 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
         </View>
 
         <View style={styles.card}>
-          <View style={styles.switchRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sectionTitle}>Option & Size Rate Matrix</Text>
-              <Text style={styles.subHint}>
-                Enable to set different rates & availability per option/color/size
-              </Text>
-            </View>
-            <Switch
-              value={hasVariants}
-              onValueChange={setHasVariants}
-              trackColor={{ false: '#CBD5E1', true: '#F9A8D4' }}
-              thumbColor={hasVariants ? COLORS.primary : '#64748B'}
-            />
-          </View>
+          <Text style={styles.sectionTitle}>Pricing &amp; Customization Mode</Text>
+          <Text style={styles.subHint}>
+            Choose Single Price, Card/Frame Variants, Bouquet Builder, or Hamper Checklist
+          </Text>
 
-          {!hasVariants ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.catRow}
+          >
+            {(
+              [
+                { key: 'single', label: 'Single Price' },
+                { key: 'variants', label: 'Cards / Frames' },
+                { key: 'bouquet', label: 'Bouquet Builder' },
+                { key: 'hamper', label: 'Hamper (Girls/Boys)' },
+              ] as const
+            ).map((mode) => {
+              const active = pricingMode === mode.key;
+              return (
+                <TouchableOpacity
+                  key={mode.key}
+                  style={[styles.catChip, active && styles.catChipActive]}
+                  onPress={() => setPricingMode(mode.key)}
+                >
+                  <Text style={[styles.catText, active && styles.catTextActive]}>
+                    {mode.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {pricingMode === 'single' ? (
             <View style={styles.row}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.label}>Price (₹) *</Text>
@@ -481,7 +673,59 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
                 />
               </View>
             </View>
-          ) : (
+          ) : null}
+
+          {pricingMode === 'bouquet' ? (
+            <View style={{ gap: 10 }}>
+              <View>
+                <Text style={styles.label}>Total Stock Quantity *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={stock}
+                  onChangeText={setStock}
+                  keyboardType="numeric"
+                  placeholder="50"
+                />
+              </View>
+              <AdminBouquetEditor
+                types={bouquetTypes}
+                setTypes={setBouquetTypes}
+                colors={bouquetColors}
+                setColors={setBouquetColors}
+                customItems={bouquetCustomItems}
+                setCustomItems={setBouquetCustomItems}
+                onLoadPreset={() => {
+                  setBouquetTypes(DEFAULT_BOUQUET_TYPES);
+                  setBouquetColors(DEFAULT_BOUQUET_COLORS);
+                  setBouquetCustomItems(DEFAULT_BOUQUET_CUSTOM_ITEMS);
+                }}
+              />
+            </View>
+          ) : null}
+
+          {pricingMode === 'hamper' ? (
+            <View style={{ gap: 10 }}>
+              <View>
+                <Text style={styles.label}>Total Stock Quantity *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={stock}
+                  onChangeText={setStock}
+                  keyboardType="numeric"
+                  placeholder="50"
+                />
+              </View>
+              <AdminHamperEditor
+                allowCustomOption={hamperAllowCustom}
+                setAllowCustomOption={setHamperAllowCustom}
+                groups={hamperGroups}
+                setGroups={setHamperGroups}
+                onLoadPreset={() => setHamperGroups(DEFAULT_HAMPER_GROUPS)}
+              />
+            </View>
+          ) : null}
+
+          {pricingMode === 'variants' ? (
             <View style={{ gap: 10 }}>
               <Text style={styles.label}>Quick Rate Templates:</Text>
               <ScrollView
@@ -491,21 +735,21 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
               >
                 <TouchableOpacity
                   style={styles.presetBtn}
-                  onPress={() => setVariants(PRESET_ROSE_BOUQUET)}
-                >
-                  <Text style={styles.presetText}>Rose Bouquet (R/W/Y)</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.presetBtn}
                   onPress={() => setVariants(PRESET_CARDS)}
                 >
-                  <Text style={styles.presetText}>Cards (4 Types)</Text>
+                  <Text style={styles.presetText}>Cards (7 Types &amp; Rates)</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.presetBtn}
                   onPress={() => setVariants(PRESET_FRAMES)}
                 >
                   <Text style={styles.presetText}>Photo Frames (7 Sizes)</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.presetBtn}
+                  onPress={() => setVariants(PRESET_ROSE_BOUQUET)}
+                >
+                  <Text style={styles.presetText}>Fixed Rose Packs</Text>
                 </TouchableOpacity>
               </ScrollView>
 
@@ -535,21 +779,31 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
 
                   <View style={styles.row}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.label}>Option / Color</Text>
+                      <Text style={styles.label}>
+                        {category === 'Cards' ? 'Card Type / Name' : 'Option / Color'}
+                      </Text>
                       <TextInput
                         style={styles.input}
                         value={row.option}
                         onChangeText={(val) => updateVariantRow(idx, { option: val })}
-                        placeholder="e.g. Red Rose / Mini Card"
+                        placeholder={
+                          category === 'Cards'
+                            ? 'e.g. Birthday Card / Mini Card'
+                            : 'e.g. Red Rose / Standard Frame'
+                        }
                       />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.label}>Size / Count</Text>
+                      <Text style={styles.label}>
+                        {category === 'Cards' ? 'Edition / Size' : 'Size / Count'}
+                      </Text>
                       <TextInput
                         style={styles.input}
                         value={row.size}
                         onChangeText={(val) => updateVariantRow(idx, { size: val })}
-                        placeholder="e.g. 5 Roses / 12x18"
+                        placeholder={
+                          category === 'Cards' ? 'e.g. Standard / Folding' : 'e.g. 12x18'
+                        }
                       />
                     </View>
                   </View>
@@ -581,10 +835,12 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
 
               <TouchableOpacity style={styles.addRowBtn} onPress={addVariantRow}>
                 <Ionicons name="add-circle-outline" size={18} color={COLORS.primary} />
-                <Text style={styles.addRowText}>Add Option / Size Row</Text>
+                <Text style={styles.addRowText}>
+                  {category === 'Cards' ? 'Add Card Type & Rate' : 'Add Option / Size Row'}
+                </Text>
               </TouchableOpacity>
             </View>
-          )}
+          ) : null}
         </View>
 
         <TouchableOpacity

@@ -4,7 +4,7 @@ const Cart = require('../models/Cart');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const { authenticate, requireRole } = require('../middleware/auth');
-const { resolveProductVariant, restoreOrderStock } = require('../utils/variantHelper');
+const { resolveProductSelection, restoreOrderStock } = require('../utils/variantHelper');
 const { purgeExpiredDeliveredOrders } = require('../utils/orderCleanup');
 
 const router = express.Router();
@@ -72,10 +72,11 @@ router.post('/', authenticate, requireRole('user'), async (req, res, next) => {
         });
       }
 
-      const resolved = resolveProductVariant(prod, {
+      const resolved = resolveProductSelection(prod, {
         variantId: cartItem.variantId,
         selectedOption: cartItem.selectedOption,
         selectedSize: cartItem.selectedSize,
+        builderConfig: cartItem.builderConfig,
       });
 
       if (resolved.error) {
@@ -142,6 +143,7 @@ router.post('/', authenticate, requireRole('user'), async (req, res, next) => {
         selectedOption: resolved.selectedOption,
         selectedSize: resolved.selectedSize,
         customNote: cartItem.customNote || '',
+        builderConfig: resolved.builderConfig,
         price: resolved.unitPrice,
         imageUrl: prod.imageUrl,
         quantity: cartItem.quantity,

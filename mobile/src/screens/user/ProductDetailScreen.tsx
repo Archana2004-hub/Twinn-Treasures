@@ -16,8 +16,19 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { apiClient } from '../../services/apiClient';
 import { useCart } from '../../context/CartContext';
 import { SupportCard } from '../../components/SupportBar';
+import {
+  BouquetBuilderSection,
+  BouquetStyle,
+} from '../../components/BouquetBuilderSection';
+import { HamperBuilderSection } from '../../components/HamperBuilderSection';
 import { CARD_SHADOW, COLORS } from '../../theme/theme';
-import { ProductVariant, Review } from '../../types';
+import {
+  BouquetTypeConfig,
+  BuilderConfigSelection,
+  HamperGroupConfig,
+  ProductVariant,
+  Review,
+} from '../../types';
 import { ShopStackParamList } from './ShopScreen';
 
 type Props = NativeStackScreenProps<ShopStackParamList, 'ProductDetail'>;
@@ -38,9 +49,55 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const { product } = route.params;
   const { addToCart } = useCart();
 
-  const hasVariants = Boolean(
-    product.hasVariants && product.variants && product.variants.length > 0
+  const isBouquet = Boolean(
+    product.bouquetConfig?.enabled && (product.bouquetConfig.types?.length || 0) > 0
   );
+  const isHamper = Boolean(
+    product.hamperConfig?.enabled && (product.hamperConfig.groups?.length || 0) > 0
+  );
+  const hasVariants = Boolean(
+    !isBouquet &&
+      !isHamper &&
+      product.hasVariants &&
+      product.variants &&
+      product.variants.length > 0
+  );
+
+  // Bouquet builder state
+  const defaultBouquetType = useMemo(() => {
+    if (!isBouquet || !product.bouquetConfig) return null;
+    return (
+      product.bouquetConfig.types.find((t) => t.isAvailable !== false) ||
+      product.bouquetConfig.types[0] ||
+      null
+    );
+  }, [isBouquet, product.bouquetConfig]);
+
+  const defaultBouquetColor = useMemo(() => {
+    if (!isBouquet || !product.bouquetConfig?.colors?.length) return '';
+    const firstAvail = product.bouquetConfig.colors.find((c) => c.isAvailable !== false);
+    return firstAvail?.name || product.bouquetConfig.colors[0].name;
+  }, [isBouquet, product.bouquetConfig]);
+
+  const [bouquetType, setBouquetType] = useState<string>(defaultBouquetType?.name || 'Natural');
+  const [bouquetStyle, setBouquetStyle] = useState<BouquetStyle>('Add Rose');
+  const [roseColor, setRoseColor] = useState<string>(defaultBouquetColor);
+  const [roseCount, setRoseCount] = useState<number>(defaultBouquetType?.minRoses || 1);
+  const [bouquetAddons, setBouquetAddons] = useState<string[]>([]);
+
+  // Hamper builder state
+  const defaultHamperGroup = useMemo(() => {
+    if (!isHamper || !product.hamperConfig) return null;
+    return (
+      product.hamperConfig.groups.find((g) => g.isAvailable !== false) ||
+      product.hamperConfig.groups[0] ||
+      null
+    );
+  }, [isHamper, product.hamperConfig]);
+
+  const [hamperGroup, setHamperGroup] = useState<string>(defaultHamperGroup?.name || 'Girls');
+  const [hamperItems, setHamperItems] = useState<string[]>([]);
+  const [hamperCustomized, setHamperCustomized] = useState<boolean>(false);
 
   const uniqueOptions = useMemo(() => {
     if (!hasVariants) return [];
@@ -114,15 +171,103 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     );
   }, [hasVariants, product.variants, selectedOption, selectedSize]);
 
-  const activePrice = selectedVariant ? selectedVariant.price : product.price;
-  const activeStock = selectedVariant
-    ? product.isAvailable && selectedVariant.isAvailable !== false
-      ? selectedVariant.stock
-      : 0
-    : product.isAvailable
-    ? product.stock
-    : 0;
+  const activeBouquetTypeObj = useMemo(() => {
+    if (!isBouquet || !product.bouquetConfig) return null;
+    return (
+      product.bouquetConfig.types.find((t) => t.name === bouquetType) ||
+      product.bouquetConfig.types[0] ||
+      null
+    );
+  }, [isBouquet, product.bouquetConfig, bouquetType]);
+
+  const activeHamperGroupObj = useMemo(() => {
+    if (!isHamper || !product.hamperConfig) return null;
+    return (
+      product.hamperConfig.groups.find((g) => g.name === hamperGroup) ||
+      product.hamperConfig.groups[0] ||
+      null
+    );
+  }, [isHamper, product.hamperConfig, hamperGroup]);
+
+  const bouquetPrice = useMemo(() => {
+    if (!isBouquet || !activeBouquetTypeObj) return 0;
+    const roseCost = roseCount * Number(activeBouquetTypeObj.perRosePrice || 0);
+    if (bouquetStyle === 'Add Rose') return roseCost;
+    if (bouquetStyle === 'Rose with Photo') {
+      return roseCost + Number(activeBouquetTypeObj.photoExtraPrice || 0);
+    }
+    if (bouquetStyle === 'Rose with Chocolate') {
+      return roseCost + Number(activeBouquetTypeObj.chocolateExtraPrice || 0);
+    }
+    const addonsSum = (product.bouquetConfig?.customItems || [])
+      .filter((it) => it.isAvailable !== false && bouquetAddons.includes(it.name))
+      .reduce((sum, it) => sum + Number(it.price || 0), 0);
+    return Number(activeBouquetTypeObj.customBasePrice || 0) + roseCost + addonsSum;
+  }, [isBouquet, activeBouquetTypeObj, roseCount, bouquetStyle, product.bouquetConfig, bouquetAddons]);
+
+  const hamperPrice = useMemo(() => {
+    if (!isHamper || !activeHamperGroupObj) return 0;
+    const itemsSum = (activeHamperGroupObj.items || [])
+      .filter((it) => it.isAvailable !== false && hamperItems.includes(it.name))
+      .reduce((sum, it) => sum + Number(it.price || 0), 0);
+    return (
+      Number(activeHamperGroupObj.basePrice || 0) +
+      itemsSum +
+      (hamperCustomized ? Number(activeHamperGroupObj.customExtraPrice || 0) : 0)
+    );
+  }, [isHamper, activeHamperGroupObj, hamperItems, hamperCustomized]);
+
+  const activePrice = isBouquet
+    ? bouquetPrice
+    : isHamper
+    ? hamperPrice
+    : selectedVariant
+    ? selectedVariant.price
+    : product.price;
+
+  const activeStock =
+    isBouquet || isHamper
+      ? product.isAvailable
+        ? product.stock
+        : 0
+      : selectedVariant
+      ? product.isAvailable && selectedVariant.isAvailable !== false
+        ? selectedVariant.stock
+        : 0
+      : product.isAvailable
+      ? product.stock
+      : 0;
   const outOfStock = activeStock <= 0;
+
+  const handleSelectBouquetType = (typeObj: BouquetTypeConfig) => {
+    setBouquetType(typeObj.name);
+    const minAllowed = bouquetStyle === 'Customized' ? 0 : Math.max(1, typeObj.minRoses || 1);
+    const maxAllowed = Math.max(minAllowed || 1, typeObj.maxRoses || 50);
+    setRoseCount((prev) => Math.min(maxAllowed, Math.max(minAllowed, prev)));
+  };
+
+  const handleSelectBouquetStyle = (style: BouquetStyle) => {
+    setBouquetStyle(style);
+    const minAllowed = style === 'Customized' ? 0 : Math.max(1, activeBouquetTypeObj?.minRoses || 1);
+    setRoseCount((prev) => Math.max(minAllowed, prev));
+  };
+
+  const handleToggleBouquetAddon = (addonName: string) => {
+    setBouquetAddons((prev) =>
+      prev.includes(addonName) ? prev.filter((a) => a !== addonName) : [...prev, addonName]
+    );
+  };
+
+  const handleSelectHamperGroup = (groupObj: HamperGroupConfig) => {
+    setHamperGroup(groupObj.name);
+    setHamperItems([]);
+  };
+
+  const handleToggleHamperItem = (itemName: string) => {
+    setHamperItems((prev) =>
+      prev.includes(itemName) ? prev.filter((n) => n !== itemName) : [...prev, itemName]
+    );
+  };
 
   const isOptionAvailable = (opt: string): boolean => {
     return product.variants.some(
@@ -154,16 +299,55 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     setQuantity(1);
   };
 
+  const isCardSimpleVariants =
+    product.category === 'Cards' &&
+    hasVariants &&
+    uniqueOptions.every(
+      (opt) => product.variants.filter((v) => (v.option || '').trim() === opt).length === 1
+    );
+
   const showOptionsSection =
-    uniqueOptions.length > 1 ||
-    (uniqueOptions.length === 1 && uniqueOptions[0] !== 'Standard Frame');
+    !isCardSimpleVariants &&
+    (uniqueOptions.length > 1 ||
+      (uniqueOptions.length === 1 && uniqueOptions[0] !== 'Standard Frame'));
 
   const showSizesSection =
-    sizesForOption.length > 1 ||
-    (sizesForOption.length === 1 && sizesForOption[0].size !== 'Standard');
+    !isCardSimpleVariants &&
+    (sizesForOption.length > 1 ||
+      (sizesForOption.length === 1 && sizesForOption[0].size !== 'Standard'));
 
   const handleAdd = async () => {
     if (outOfStock) return;
+    if (isHamper && hamperItems.length === 0 && !hamperCustomized) {
+      Alert.alert(
+        'Select Items',
+        'Please tick at least one hamper item or enable the Customized option.'
+      );
+      return;
+    }
+
+    let builderConfig: BuilderConfigSelection | null = null;
+    if (isBouquet) {
+      builderConfig = {
+        mode: 'bouquet',
+        bouquetType,
+        bouquetStyle,
+        roseColor,
+        roseCount,
+        selectedAddons:
+          bouquetStyle === 'Customized'
+            ? bouquetAddons.map((name) => ({ name, price: 0 }))
+            : [],
+      };
+    } else if (isHamper) {
+      builderConfig = {
+        mode: 'hamper',
+        hamperGroup,
+        isCustomized: hamperCustomized,
+        selectedAddons: hamperItems.map((name) => ({ name, price: 0 })),
+      };
+    }
+
     try {
       setAdding(true);
       await addToCart({
@@ -172,17 +356,22 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         selectedOption: selectedVariant?.option || selectedOption,
         selectedSize: selectedVariant?.size || selectedSize,
         customNote: customNote.trim(),
+        builderConfig,
         quantity,
       });
 
-      const variantLabel = [
-        selectedVariant?.option,
-        selectedVariant?.size && selectedVariant.size !== 'Standard'
-          ? selectedVariant.size
-          : '',
-      ]
-        .filter(Boolean)
-        .join(' • ');
+      const variantLabel = isBouquet
+        ? `${bouquetType} • ${bouquetStyle} (${roseCount} roses)`
+        : isHamper
+        ? `${hamperGroup} Hamper (${hamperItems.length} items${hamperCustomized ? ' + Custom' : ''})`
+        : [
+            selectedVariant?.option,
+            selectedVariant?.size && selectedVariant.size !== 'Standard'
+              ? selectedVariant.size
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' • ');
 
       Alert.alert(
         'Added to Gift Bag',
@@ -245,6 +434,82 @@ export function ProductDetailScreen({ route, navigation }: Props) {
               </Text>
             </View>
           </View>
+
+          {isBouquet && product.bouquetConfig ? (
+            <BouquetBuilderSection
+              config={product.bouquetConfig}
+              bouquetType={bouquetType}
+              onSelectType={handleSelectBouquetType}
+              bouquetStyle={bouquetStyle}
+              onSelectStyle={handleSelectBouquetStyle}
+              roseColor={roseColor}
+              onSelectColor={setRoseColor}
+              roseCount={roseCount}
+              onChangeRoseCount={setRoseCount}
+              selectedAddons={bouquetAddons}
+              onToggleAddon={handleToggleBouquetAddon}
+            />
+          ) : null}
+
+          {isHamper && product.hamperConfig ? (
+            <HamperBuilderSection
+              config={product.hamperConfig}
+              hamperGroup={hamperGroup}
+              onSelectGroup={handleSelectHamperGroup}
+              selectedItems={hamperItems}
+              onToggleItem={handleToggleHamperItem}
+              isCustomized={hamperCustomized}
+              onToggleCustomized={() => setHamperCustomized((v) => !v)}
+            />
+          ) : null}
+
+          {isCardSimpleVariants ? (
+            <View style={styles.selectorCard}>
+              <Text style={styles.selectorLabel}>Choose Card Type &amp; Rate</Text>
+              <View style={styles.chipWrap}>
+                {product.variants.map((variant) => {
+                  const active = selectedOption === (variant.option || '').trim();
+                  const avail = variant.isAvailable !== false && variant.stock > 0;
+                  return (
+                    <TouchableOpacity
+                      key={`${variant._id || variant.option}`}
+                      style={[
+                        styles.sizeCard,
+                        { minWidth: '47%', alignItems: 'flex-start' },
+                        active && styles.sizeCardActive,
+                        !avail && styles.optionChipUnavailable,
+                      ]}
+                      onPress={() => {
+                        setSelectedOption((variant.option || '').trim());
+                        setSelectedSize((variant.size || '').trim());
+                        setQuantity(1);
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.sizeTitle,
+                          active && styles.sizeTitleActive,
+                          !avail && styles.optionChipTextUnavailable,
+                        ]}
+                      >
+                        {variant.option}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.sizePrice,
+                          active && styles.sizePriceActive,
+                        ]}
+                      >
+                        {avail
+                          ? `₹${variant.price}${variant.size && variant.size !== 'Standard' ? ` • ${variant.size}` : ''}`
+                          : 'Unavailable'}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
 
           {showOptionsSection ? (
             <View style={styles.selectorCard}>
@@ -331,16 +596,26 @@ export function ProductDetailScreen({ route, navigation }: Props) {
             </View>
           ) : null}
 
-          {product.isCustomizable ? (
+          {(product.isCustomizable ||
+            (isBouquet && bouquetStyle === 'Customized') ||
+            (isHamper && hamperCustomized)) ? (
             <View style={styles.selectorCard}>
               <Text style={styles.selectorLabel}>
-                Personalize Note / Text / Sticker Details (Optional)
+                {isHamper && hamperCustomized
+                  ? 'Customized Hamper Items & Note'
+                  : isBouquet && bouquetStyle === 'Customized'
+                  ? 'Customized Bouquet Request / Note'
+                  : 'Personalize Note / Text / Sticker Details (Optional)'}
               </Text>
               <TextInput
                 style={styles.noteInput}
                 value={customNote}
                 onChangeText={setCustomNote}
-                placeholder="Write a name, card message, or customization request..."
+                placeholder={
+                  isHamper && hamperCustomized
+                    ? 'Write extra items, favorite colors, or custom theme details...'
+                    : 'Write a name, card message, photo note, or customization request...'
+                }
                 placeholderTextColor={COLORS.textMuted}
                 multiline
               />

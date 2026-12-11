@@ -1,5 +1,27 @@
 const mongoose = require('mongoose');
 
+const builderAddonSchema = new mongoose.Schema(
+  {
+    name: { type: String, trim: true, required: true },
+    price: { type: Number, min: 0, default: 0 },
+  },
+  { _id: false }
+);
+
+const builderConfigSchema = new mongoose.Schema(
+  {
+    mode: { type: String, enum: ['', 'bouquet', 'hamper'], default: '' },
+    bouquetType: { type: String, trim: true, default: '' },
+    bouquetStyle: { type: String, trim: true, default: '' },
+    roseColor: { type: String, trim: true, default: '' },
+    roseCount: { type: Number, min: 0, default: 0 },
+    hamperGroup: { type: String, trim: true, default: '' },
+    isCustomized: { type: Boolean, default: false },
+    selectedAddons: { type: [builderAddonSchema], default: [] },
+  },
+  { _id: false }
+);
+
 const cartItemSchema = new mongoose.Schema(
   {
     product: {
@@ -26,6 +48,10 @@ const cartItemSchema = new mongoose.Schema(
       trim: true,
       maxlength: 250,
       default: '',
+    },
+    builderConfig: {
+      type: builderConfigSchema,
+      default: undefined,
     },
     quantity: {
       type: Number,

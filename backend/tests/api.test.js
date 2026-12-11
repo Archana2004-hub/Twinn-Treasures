@@ -397,3 +397,199 @@ test('Admin can toggle WhatsApp availability (9788389197) while customers cannot
   const afterCheck = await request(app).get('/api/settings');
   assert.equal(afterCheck.body.settings.whatsappEnabled, false);
 });
+
+test('Dynamic Bouquet Builder: Natural/Artificial, ₹30/rose scaling, Photo/Chocolate/Customized, and Admin price edits', async () => {
+  const createRes = await request(app)
+    .post('/api/products')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      name: 'Dynamic Bouquet',
+      description: 'Natural and Artificial bouquet configurator',
+      category: 'Flower Bouquets',
+      isCustomizable: true,
+      stock: 40,
+      imageUrl: 'https://example.com/dyn-bouquet.jpg',
+      bouquetConfig: {
+        enabled: true,
+        types: [
+          {
+            name: 'Natural',
+            perRosePrice: 30,
+            photoExtraPrice: 100,
+            chocolateExtraPrice: 120,
+            customBasePrice: 50,
+            minRoses: 1,
+            maxRoses: 50,
+            isAvailable: true,
+          },
+          {
+            name: 'Artificial',
+            perRosePrice: 25,
+            photoExtraPrice: 90,
+            chocolateExtraPrice: 110,
+            customBasePrice: 50,
+            minRoses: 1,
+            maxRoses: 50,
+            isAvailable: true,
+          },
+        ],
+        colors: [
+          { name: 'Red Rose', isAvailable: true },
+          { name: 'White Rose', isAvailable: true },
+        ],
+        customItems: [
+          { name: 'Polaroid Photo', price: 60, isAvailable: true },
+          { name: 'Fairy Lights', price: 80, isAvailable: true },
+        ],
+      },
+    });
+
+  assert.equal(createRes.status, 201);
+  const dynProduct = createRes.body.product;
+  assert.equal(dynProduct.price, 25); // lowest perRosePrice across Natural (30) and Artificial (25)
+
+  // Clear second user's cart first
+  await request(app).delete('/api/cart').set('Authorization', `Bearer ${secondUserToken}`);
+
+  // Add Natural -> Rose with Photo (5 roses): 5*30 + 100 = 250
+  const cartPhoto = await request(app)
+    .post('/api/cart/items')
+    .set('Authorization', `Bearer ${secondUserToken}`)
+    .send({
+      productId: dynProduct._id,
+      quantity: 1,
+      builderConfig: {
+        mode: 'bouquet',
+        bouquetType: 'Natural',
+        bouquetStyle: 'Rose with Photo',
+        roseColor: 'Red Rose',
+        roseCount: 5,
+      },
+    });
+  assert.equal(cartPhoto.status, 200);
+  assert.equal(cartPhoto.body.cart.items[0].unitPrice, 250);
+
+  // Add Natural -> Customized (2 roses + Polaroid Photo 60 + Fairy Lights 80 + base 50 = 250)
+  const cartCustom = await request(app)
+    .post('/api/cart/items')
+    .set('Authorization', `Bearer ${secondUserToken}`)
+    .send({
+      productId: dynProduct._id,
+      quantity: 1,
+      customNote: 'Pink paper wrap',
+      builderConfig: {
+        mode: 'bouquet',
+        bouquetType: 'Natural',
+        bouquetStyle: 'Customized',
+        roseColor: 'White Rose',
+        roseCount: 2,
+        selectedAddons: [{ name: 'Polaroid Photo' }, { name: 'Fairy Lights' }],
+      },
+    });
+  assert.equal(cartCustom.status, 200);
+  assert.equal(cartCustom.body.cart.items.length, 2);
+  assert.equal(cartCustom.body.cart.items[1].unitPrice, 250);
+  assert.equal(cartCustom.body.cart.subtotal, 500);
+
+  // Admin edits Natural perRosePrice to 35 -> Cart recalculates automatically
+  const editRes = await request(app)
+    .put(`/api/products/${dynProduct._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      bouquetConfig: {
+        ...dynProduct.bouquetConfig,
+        types: dynProduct.bouquetConfig.types.map((t) =>
+          t.name === 'Natural' ? { ...t, perRosePrice: 35 } : t
+        ),
+      },
+    });
+  assert.equal(editRes.status, 200);
+
+  const refreshedCart = await request(app)
+    .get('/api/cart')
+    .set('Authorization', `Bearer ${secondUserToken}`);
+  // 5*35 + 100 = 275; 50 + 2*35 + 60 + 80 = 260 -> total 535
+  assert.equal(refreshedCart.body.cart.items[0].unitPrice, 275);
+  assert.equal(refreshedCart.body.cart.items[1].unitPrice, 260);
+  assert.equal(refreshedCart.body.cart.subtotal, 535);
+});
+
+test('Gift Hamper Builder: Girls & Boys tick-box items, Customized option, and Admin item edits', async () => {
+  const hamperRes = await request(app)
+    .post('/api/products')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      name: 'Girls & Boys Custom Hamper',
+      description: 'Pick items by checkbox + customize',
+      category: 'Gift Hampers',
+      isCustomizable: true,
+      stock: 25,
+      imageUrl: 'https://example.com/hamper.jpg',
+      hamperConfig: {
+        enabled: true,
+        allowCustomOption: true,
+        groups: [
+          {
+            name: 'Girls',
+            basePrice: 99,
+            customExtraPrice: 0,
+            isAvailable: true,
+            items: [
+              { name: 'Scrunchies', price: 60, isAvailable: true },
+              { name: 'Scented Candle', price: 150, isAvailable: true },
+            ],
+          },
+          {
+            name: 'Boys',
+            basePrice: 99,
+            customExtraPrice: 0,
+            isAvailable: true,
+            items: [
+              { name: 'Wallet', price: 350, isAvailable: true },
+              { name: 'Perfume', price: 299, isAvailable: true },
+            ],
+          },
+        ],
+      },
+    });
+
+  assert.equal(hamperRes.status, 201);
+  const hamperProd = hamperRes.body.product;
+
+  await request(app).delete('/api/cart').set('Authorization', `Bearer ${secondUserToken}`);
+
+  // Must select at least one item or Customized
+  const emptyFail = await request(app)
+    .post('/api/cart/items')
+    .set('Authorization', `Bearer ${secondUserToken}`)
+    .send({
+      productId: hamperProd._id,
+      quantity: 1,
+      builderConfig: {
+        mode: 'hamper',
+        hamperGroup: 'Girls',
+        isCustomized: false,
+        selectedAddons: [],
+      },
+    });
+  assert.equal(emptyFail.status, 400);
+
+  // Girls hamper with Scrunchies (60) + Scented Candle (150) + base (99) + Customized = 309
+  const addGirls = await request(app)
+    .post('/api/cart/items')
+    .set('Authorization', `Bearer ${secondUserToken}`)
+    .send({
+      productId: hamperProd._id,
+      quantity: 1,
+      customNote: 'Include pink birthday card',
+      builderConfig: {
+        mode: 'hamper',
+        hamperGroup: 'Girls',
+        isCustomized: true,
+        selectedAddons: [{ name: 'Scrunchies' }, { name: 'Scented Candle' }],
+      },
+    });
+  assert.equal(addGirls.status, 200);
+  assert.equal(addGirls.body.cart.items[0].unitPrice, 309);
+  assert.equal(addGirls.body.cart.items[0].selectedOption, 'Girls Hamper • Customized');
+});

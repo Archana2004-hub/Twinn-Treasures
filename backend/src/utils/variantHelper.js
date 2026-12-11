@@ -35,6 +35,107 @@ function parseVariantsPayload(raw) {
   });
 }
 
+function parseJsonObject(raw, label) {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  let obj = raw;
+  if (typeof raw === 'string') {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      const err = new Error(`Invalid ${label} JSON format.`);
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    const err = new Error(`${label} must be an object.`);
+    err.statusCode = 400;
+    throw err;
+  }
+  return obj;
+}
+
+function parseBouquetConfigPayload(raw) {
+  const obj = parseJsonObject(raw, 'bouquetConfig');
+  if (!obj) return undefined;
+
+  const mapId = (entry) =>
+    entry._id && /^[a-f\d]{24}$/i.test(String(entry._id)) ? { _id: entry._id } : {};
+
+  return {
+    enabled: Boolean(obj.enabled),
+    types: Array.isArray(obj.types)
+      ? obj.types
+          .filter((t) => String(t?.name || '').trim())
+          .map((t) => ({
+            ...mapId(t),
+            name: String(t.name).trim(),
+            perRosePrice: Math.max(0, Number(t.perRosePrice ?? 30) || 0),
+            photoExtraPrice: Math.max(0, Number(t.photoExtraPrice ?? 100) || 0),
+            chocolateExtraPrice: Math.max(0, Number(t.chocolateExtraPrice ?? 120) || 0),
+            customBasePrice: Math.max(0, Number(t.customBasePrice ?? 50) || 0),
+            minRoses: Math.max(1, parseInt(t.minRoses ?? 1, 10) || 1),
+            maxRoses: Math.max(1, parseInt(t.maxRoses ?? 50, 10) || 50),
+            isAvailable: t.isAvailable === undefined ? true : Boolean(t.isAvailable),
+          }))
+      : [],
+    colors: Array.isArray(obj.colors)
+      ? obj.colors
+          .filter((c) => String(c?.name || '').trim())
+          .map((c) => ({
+            ...mapId(c),
+            name: String(c.name).trim(),
+            isAvailable: c.isAvailable === undefined ? true : Boolean(c.isAvailable),
+          }))
+      : [],
+    customItems: Array.isArray(obj.customItems)
+      ? obj.customItems
+          .filter((it) => String(it?.name || '').trim())
+          .map((it) => ({
+            ...mapId(it),
+            name: String(it.name).trim(),
+            price: Math.max(0, Number(it.price ?? 0) || 0),
+            isAvailable: it.isAvailable === undefined ? true : Boolean(it.isAvailable),
+          }))
+      : [],
+  };
+}
+
+function parseHamperConfigPayload(raw) {
+  const obj = parseJsonObject(raw, 'hamperConfig');
+  if (!obj) return undefined;
+
+  const mapId = (entry) =>
+    entry._id && /^[a-f\d]{24}$/i.test(String(entry._id)) ? { _id: entry._id } : {};
+
+  return {
+    enabled: Boolean(obj.enabled),
+    allowCustomOption:
+      obj.allowCustomOption === undefined ? true : Boolean(obj.allowCustomOption),
+    groups: Array.isArray(obj.groups)
+      ? obj.groups
+          .filter((g) => String(g?.name || '').trim())
+          .map((g) => ({
+            ...mapId(g),
+            name: String(g.name).trim(),
+            basePrice: Math.max(0, Number(g.basePrice ?? 0) || 0),
+            customExtraPrice: Math.max(0, Number(g.customExtraPrice ?? 0) || 0),
+            isAvailable: g.isAvailable === undefined ? true : Boolean(g.isAvailable),
+            items: Array.isArray(g.items)
+              ? g.items
+                  .filter((it) => String(it?.name || '').trim())
+                  .map((it) => ({
+                    ...mapId(it),
+                    name: String(it.name).trim(),
+                    price: Math.max(0, Number(it.price ?? 0) || 0),
+                    isAvailable: it.isAvailable === undefined ? true : Boolean(it.isAvailable),
+                  }))
+              : [],
+          }))
+      : [],
+  };
+}
+
 function resolveProductVariant(product, { variantId, selectedOption = '', selectedSize = '' } = {}) {
   if (!product.hasVariants || !Array.isArray(product.variants) || product.variants.length === 0) {
     return {
@@ -84,6 +185,230 @@ function resolveProductVariant(product, { variantId, selectedOption = '', select
   };
 }
 
+const BOUQUET_STYLE_MAP = {
+  'add rose': 'Add Rose',
+  'rose with photo': 'Rose with Photo',
+  'rose with chocolate': 'Rose with Chocolate',
+  customized: 'Customized',
+};
+
+function dedupeSelectedAddons(rawAddons, catalogItems) {
+  if (!Array.isArray(rawAddons) || rawAddons.length === 0) return [];
+  const byName = new Map();
+  for (const item of catalogItems || []) {
+    if (item.isAvailable !== false) {
+      byName.set(String(item.name || '').trim().toLowerCase(), item);
+    }
+  }
+  const seen = new Set();
+  const verified = [];
+  for (const entry of rawAddons) {
+    const rawName = typeof entry === 'string' ? entry : entry?.name;
+    const key = String(rawName || '').trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    const match = byName.get(key);
+    if (!match) {
+      return { error: `Selected custom item "${rawName}" is not available.` };
+    }
+    seen.add(key);
+    verified.push({ name: match.name, price: Number(match.price || 0) });
+  }
+  return verified;
+}
+
+function resolveProductSelection(
+  product,
+  { variantId = null, selectedOption = '', selectedSize = '', builderConfig = null } = {}
+) {
+  if (product.bouquetConfig && product.bouquetConfig.enabled) {
+    const cfg = builderConfig || {};
+    const typeNameNorm = String(cfg.bouquetType || '').trim().toLowerCase();
+    const typeObj = (product.bouquetConfig.types || []).find(
+      (t) => String(t.name || '').trim().toLowerCase() === typeNameNorm
+    );
+    if (!typeObj) {
+      return { error: 'Please select Natural or Artificial bouquet.' };
+    }
+    if (typeObj.isAvailable === false) {
+      return { error: `${typeObj.name} bouquet is currently unavailable.` };
+    }
+
+    const styleKey = String(cfg.bouquetStyle || 'Add Rose').trim().toLowerCase();
+    const canonicalStyle = BOUQUET_STYLE_MAP[styleKey];
+    if (!canonicalStyle) {
+      return { error: 'Please choose a valid bouquet option (Add Rose, Rose with Photo, Rose with Chocolate, or Customized).' };
+    }
+
+    let colorName = '';
+    const colors = product.bouquetConfig.colors || [];
+    if (colors.length > 0) {
+      const availColors = colors.filter((c) => c.isAvailable !== false);
+      if (availColors.length === 0) {
+        return { error: 'No rose colors are currently available.' };
+      }
+      if (cfg.roseColor) {
+        const matchedColor = colors.find(
+          (c) => String(c.name || '').trim().toLowerCase() === String(cfg.roseColor).trim().toLowerCase()
+        );
+        if (!matchedColor || matchedColor.isAvailable === false) {
+          return { error: `Selected color "${cfg.roseColor}" is currently unavailable.` };
+        }
+        colorName = matchedColor.name;
+      } else {
+        colorName = availColors[0].name;
+      }
+    }
+
+    const minRoses = Math.max(1, Number(typeObj.minRoses || 1));
+    const maxRoses = Math.max(minRoses, Number(typeObj.maxRoses || 50));
+    const rawCount =
+      cfg.roseCount !== undefined && cfg.roseCount !== null
+        ? parseInt(cfg.roseCount, 10)
+        : minRoses;
+    if (Number.isNaN(rawCount)) {
+      return { error: 'Please enter a valid rose count.' };
+    }
+
+    let verifiedAddons = [];
+    if (canonicalStyle === 'Customized' || (Array.isArray(cfg.selectedAddons) && cfg.selectedAddons.length > 0)) {
+      const result = dedupeSelectedAddons(cfg.selectedAddons || [], product.bouquetConfig.customItems || []);
+      if (result.error) return { error: result.error };
+      verifiedAddons = result;
+    }
+
+    if (canonicalStyle === 'Customized') {
+      if (rawCount < 0 || rawCount > maxRoses) {
+        return { error: `Rose count must be between 0 and ${maxRoses}.` };
+      }
+      if (rawCount === 0 && verifiedAddons.length === 0 && Number(typeObj.customBasePrice || 0) <= 0) {
+        return { error: 'Please select at least 1 rose or a custom add-on item.' };
+      }
+    } else if (rawCount < minRoses || rawCount > maxRoses) {
+      return { error: `Please choose between ${minRoses} and ${maxRoses} roses.` };
+    }
+
+    const roseTotal = rawCount * Number(typeObj.perRosePrice || 0);
+    const addonsTotal = verifiedAddons.reduce((s, a) => s + Number(a.price || 0), 0);
+    let unitPrice = roseTotal;
+    if (canonicalStyle === 'Rose with Photo') {
+      unitPrice = roseTotal + Number(typeObj.photoExtraPrice || 0);
+    } else if (canonicalStyle === 'Rose with Chocolate') {
+      unitPrice = roseTotal + Number(typeObj.chocolateExtraPrice || 0);
+    } else if (canonicalStyle === 'Customized') {
+      unitPrice = Number(typeObj.customBasePrice || 0) + roseTotal + addonsTotal;
+    }
+
+    const summaryOption = [typeObj.name, colorName].filter(Boolean).join(' • ');
+    const addonNames = verifiedAddons.map((a) => a.name).join(', ');
+    const roseText = `${rawCount} ${rawCount === 1 ? 'Rose' : 'Roses'}`;
+    const summarySize =
+      canonicalStyle === 'Customized'
+        ? `Customized (${roseText}${addonNames ? ` + ${addonNames}` : ''})`
+        : `${canonicalStyle} (${roseText})`;
+
+    return {
+      variant: null,
+      unitPrice: Number(unitPrice.toFixed(2)),
+      availableStock: product.isAvailable ? Number(product.stock || 0) : 0,
+      selectedOption: summaryOption,
+      selectedSize: summarySize,
+      builderConfig: {
+        mode: 'bouquet',
+        bouquetType: typeObj.name,
+        bouquetStyle: canonicalStyle,
+        roseColor: colorName,
+        roseCount: rawCount,
+        hamperGroup: '',
+        isCustomized: canonicalStyle === 'Customized',
+        selectedAddons: verifiedAddons,
+      },
+      error: null,
+    };
+  }
+
+  if (product.hamperConfig && product.hamperConfig.enabled) {
+    const cfg = builderConfig || {};
+    const groupNorm = String(cfg.hamperGroup || '').trim().toLowerCase();
+    const groupObj = (product.hamperConfig.groups || []).find(
+      (g) => String(g.name || '').trim().toLowerCase() === groupNorm
+    );
+    if (!groupObj) {
+      return { error: 'Please select a hamper category (Girls or Boys).' };
+    }
+    if (groupObj.isAvailable === false) {
+      return { error: `${groupObj.name} hamper is currently unavailable.` };
+    }
+
+    const addonsRes = dedupeSelectedAddons(cfg.selectedAddons || [], groupObj.items || []);
+    if (addonsRes.error) return { error: addonsRes.error };
+
+    const isCustomized = Boolean(
+      cfg.isCustomized && product.hamperConfig.allowCustomOption !== false
+    );
+    if (addonsRes.length === 0 && !isCustomized) {
+      return { error: 'Please tick at least one item or choose Customized for this hamper.' };
+    }
+
+    const addonsTotal = addonsRes.reduce((s, a) => s + Number(a.price || 0), 0);
+    const unitPrice =
+      Number(groupObj.basePrice || 0) +
+      addonsTotal +
+      (isCustomized ? Number(groupObj.customExtraPrice || 0) : 0);
+
+    const summaryOption = `${groupObj.name} Hamper${isCustomized ? ' • Customized' : ''}`;
+    const summarySize =
+      addonsRes.length > 0
+        ? addonsRes.map((a) => a.name).join(', ')
+        : 'Customized Selection';
+
+    return {
+      variant: null,
+      unitPrice: Number(unitPrice.toFixed(2)),
+      availableStock: product.isAvailable ? Number(product.stock || 0) : 0,
+      selectedOption: summaryOption,
+      selectedSize: summarySize,
+      builderConfig: {
+        mode: 'hamper',
+        bouquetType: '',
+        bouquetStyle: '',
+        roseColor: '',
+        roseCount: 0,
+        hamperGroup: groupObj.name,
+        isCustomized,
+        selectedAddons: addonsRes,
+      },
+      error: null,
+    };
+  }
+
+  const base = resolveProductVariant(product, { variantId, selectedOption, selectedSize });
+  return { ...base, builderConfig: undefined };
+}
+
+function buildSelectionKey(productId, variantId, customNote, builderConfig) {
+  const noteNorm = String(customNote || '').trim();
+  const varStr = variantId ? String(variantId) : '';
+  if (!builderConfig || !builderConfig.mode) {
+    return `${productId}|${varStr}|${noteNorm}`;
+  }
+  const addonKey = (builderConfig.selectedAddons || [])
+    .map((a) => String(a.name || '').trim().toLowerCase())
+    .sort()
+    .join(',');
+  return [
+    productId,
+    builderConfig.mode,
+    builderConfig.bouquetType || '',
+    builderConfig.bouquetStyle || '',
+    builderConfig.roseColor || '',
+    String(builderConfig.roseCount || 0),
+    builderConfig.hamperGroup || '',
+    builderConfig.isCustomized ? '1' : '0',
+    addonKey,
+    noteNorm,
+  ].join('|');
+}
+
 async function restoreOrderStock(order) {
   for (const item of order.items) {
     if (item.variantId) {
@@ -108,6 +433,10 @@ async function restoreOrderStock(order) {
 
 module.exports = {
   parseVariantsPayload,
+  parseBouquetConfigPayload,
+  parseHamperConfigPayload,
   resolveProductVariant,
+  resolveProductSelection,
+  buildSelectionKey,
   restoreOrderStock,
 };

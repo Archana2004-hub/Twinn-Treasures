@@ -28,6 +28,69 @@ export interface ProductVariant {
   isAvailable: boolean;
 }
 
+export interface BouquetTypeConfig {
+  _id?: string;
+  name: string;
+  perRosePrice: number;
+  photoExtraPrice: number;
+  chocolateExtraPrice: number;
+  customBasePrice: number;
+  minRoses: number;
+  maxRoses: number;
+  isAvailable: boolean;
+}
+
+export interface BouquetColorConfig {
+  _id?: string;
+  name: string;
+  isAvailable: boolean;
+}
+
+export interface CustomAddonItem {
+  _id?: string;
+  name: string;
+  price: number;
+  isAvailable: boolean;
+}
+
+export interface BouquetConfig {
+  enabled: boolean;
+  types: BouquetTypeConfig[];
+  colors: BouquetColorConfig[];
+  customItems: CustomAddonItem[];
+}
+
+export interface HamperGroupConfig {
+  _id?: string;
+  name: string;
+  basePrice: number;
+  customExtraPrice: number;
+  isAvailable: boolean;
+  items: CustomAddonItem[];
+}
+
+export interface HamperConfig {
+  enabled: boolean;
+  allowCustomOption: boolean;
+  groups: HamperGroupConfig[];
+}
+
+export interface BuilderAddonSnapshot {
+  name: string;
+  price: number;
+}
+
+export interface BuilderConfigSelection {
+  mode: 'bouquet' | 'hamper';
+  bouquetType?: string;
+  bouquetStyle?: string;
+  roseColor?: string;
+  roseCount?: number;
+  hamperGroup?: string;
+  isCustomized?: boolean;
+  selectedAddons?: BuilderAddonSnapshot[];
+}
+
 export interface Product {
   _id: string;
   name: string;
@@ -39,6 +102,8 @@ export interface Product {
   isCustomizable: boolean;
   hasVariants: boolean;
   variants: ProductVariant[];
+  bouquetConfig?: BouquetConfig;
+  hamperConfig?: HamperConfig;
   imageUrl: string;
   imagePublicId?: string;
   stock: number;
@@ -54,6 +119,7 @@ export interface CartItem {
   selectedOption?: string;
   selectedSize?: string;
   customNote?: string;
+  builderConfig?: BuilderConfigSelection;
   unitPrice: number;
   availableStock: number;
   quantity: number;
@@ -83,6 +149,7 @@ export interface OrderItemSnapshot {
   selectedOption?: string;
   selectedSize?: string;
   customNote?: string;
+  builderConfig?: BuilderConfigSelection;
   price: number;
   imageUrl: string;
   quantity: number;

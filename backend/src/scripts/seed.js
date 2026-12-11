@@ -35,45 +35,71 @@ const SAMPLE_PRODUCTS = [
   {
     name: 'Fresh Rose Flower Bouquet',
     description:
-      'Hand-tied fresh rose bouquet wrapped in luxury craft paper with satin ribbon. Choose your preferred rose color (Red, White, or Yellow) and bouquet size (1, 3, 5, or 10 Roses).',
-    price: 49,
+      'Choose Natural or Artificial bouquets! Pick Add Rose (₹30/rose, increase rose count as you like), Rose with Photo, Rose with Chocolate, or Customized bouquet with add-on items & notes.',
+    price: 30,
     category: 'Flower Bouquets',
     brand: 'Twinn Treasures',
-    packInfo: 'Red • White • Yellow Roses',
+    packInfo: 'Natural & Artificial • Custom Rose Count',
     isCustomizable: true,
-    hasVariants: true,
-    variants: [
-      { option: 'Red Rose', size: '1 Rose', price: 49, stock: 40, isAvailable: true },
-      { option: 'Red Rose', size: '3 Roses', price: 100, stock: 30, isAvailable: true },
-      { option: 'Red Rose', size: '5 Roses', price: 150, stock: 25, isAvailable: true },
-      { option: 'Red Rose', size: '10 Roses', price: 350, stock: 20, isAvailable: true },
-      { option: 'White Rose', size: '1 Rose', price: 49, stock: 35, isAvailable: true },
-      { option: 'White Rose', size: '3 Roses', price: 100, stock: 25, isAvailable: true },
-      { option: 'White Rose', size: '5 Roses', price: 150, stock: 20, isAvailable: true },
-      { option: 'White Rose', size: '10 Roses', price: 350, stock: 15, isAvailable: true },
-      { option: 'Yellow Rose', size: '1 Rose', price: 49, stock: 35, isAvailable: true },
-      { option: 'Yellow Rose', size: '3 Roses', price: 100, stock: 25, isAvailable: true },
-      { option: 'Yellow Rose', size: '5 Roses', price: 150, stock: 20, isAvailable: true },
-      { option: 'Yellow Rose', size: '10 Roses', price: 350, stock: 15, isAvailable: true },
-    ],
+    hasVariants: false,
+    variants: [],
+    bouquetConfig: {
+      enabled: true,
+      types: [
+        {
+          name: 'Natural',
+          perRosePrice: 30,
+          photoExtraPrice: 100,
+          chocolateExtraPrice: 120,
+          customBasePrice: 50,
+          minRoses: 1,
+          maxRoses: 50,
+          isAvailable: true,
+        },
+        {
+          name: 'Artificial',
+          perRosePrice: 25,
+          photoExtraPrice: 90,
+          chocolateExtraPrice: 110,
+          customBasePrice: 50,
+          minRoses: 1,
+          maxRoses: 50,
+          isAvailable: true,
+        },
+      ],
+      colors: [
+        { name: 'Red Rose', isAvailable: true },
+        { name: 'White Rose', isAvailable: true },
+        { name: 'Yellow Rose', isAvailable: true },
+        { name: 'Pink Rose', isAvailable: true },
+      ],
+      customItems: [
+        { name: 'Polaroid Photo Print', price: 60, isAvailable: true },
+        { name: 'Greeting Mini Card', price: 49, isAvailable: true },
+        { name: 'Dairy Milk / Chocolates', price: 120, isAvailable: true },
+        { name: 'Fairy Lights', price: 80, isAvailable: true },
+        { name: 'Teddy Keychain', price: 110, isAvailable: true },
+        { name: 'Luxury Ribbon Wrap', price: 40, isAvailable: true },
+      ],
+    },
     imageUrl:
       'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?auto=format&fit=crop&w=800&q=80',
-    stock: 305,
+    stock: 100,
     isAvailable: true,
   },
   {
     name: 'Handcrafted Greeting & Gift Cards',
     description:
-      'Artisan handmade cards crafted with love for birthdays, anniversaries, and surprises. Pick from Mini Cards, Only Text Cards, Customized Photo/Sticker + Text, or Photo + Sticker + Text.',
+      'Artisan handmade greeting cards crafted with love for birthdays, anniversaries, and surprises. Select your card type to view instant rates.',
     price: 49,
     category: 'Cards',
     brand: 'Twinn Treasures',
-    packInfo: 'Custom Handmade Cards',
+    packInfo: 'Custom Handmade Card Types',
     isCustomizable: true,
     hasVariants: true,
     variants: [
       { option: 'Mini Card', size: 'Standard', price: 49, stock: 50, isAvailable: true },
-      { option: 'Only Text', size: 'Standard', price: 89, stock: 40, isAvailable: true },
+      { option: 'Only Text Card', size: 'Standard', price: 89, stock: 40, isAvailable: true },
       {
         option: 'Custom Photo or Sticker + Text',
         size: 'Standard',
@@ -88,10 +114,13 @@ const SAMPLE_PRODUCTS = [
         stock: 30,
         isAvailable: true,
       },
+      { option: 'Birthday Special Card', size: 'Folding', price: 149, stock: 30, isAvailable: true },
+      { option: 'Anniversary Love Card', size: 'Folding', price: 179, stock: 25, isAvailable: true },
+      { option: 'Explosion / Pop-Up Card', size: 'Deluxe', price: 299, stock: 15, isAvailable: true },
     ],
     imageUrl:
       'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80',
-    stock: 155,
+    stock: 225,
     isAvailable: true,
   },
   {
@@ -121,22 +150,59 @@ const SAMPLE_PRODUCTS = [
   {
     name: 'Signature Celebration Gift Hamper',
     description:
-      'Curated keepsake gift hamper with handmade ribbon wrapping, scented candle, greeting mini card, and assorted chocolates.',
-    price: 799,
+      'Build your custom hamper! Choose Girls or Boys, tick all the gift items you want to include, or enable Customized option for personal requests.',
+    price: 99,
     category: 'Gift Hampers',
     brand: 'Twinn Treasures',
-    packInfo: 'Ribbon Wrapped Box',
+    packInfo: 'Girls & Boys Checklist Hampers',
     isCustomizable: true,
     hasVariants: false,
     variants: [],
+    hamperConfig: {
+      enabled: true,
+      allowCustomOption: true,
+      groups: [
+        {
+          name: 'Girls',
+          basePrice: 99,
+          customExtraPrice: 0,
+          isAvailable: true,
+          items: [
+            { name: 'Scrunchies & Hair Clip', price: 60, isAvailable: true },
+            { name: 'Scented Jar Candle', price: 150, isAvailable: true },
+            { name: 'Earrings / Jewellery', price: 180, isAvailable: true },
+            { name: 'Chocolates Pack', price: 120, isAvailable: true },
+            { name: 'Cute Keychain', price: 80, isAvailable: true },
+            { name: 'Mini Greeting Card', price: 49, isAvailable: true },
+            { name: 'Soft Teddy Plush', price: 220, isAvailable: true },
+          ],
+        },
+        {
+          name: 'Boys',
+          basePrice: 99,
+          customExtraPrice: 0,
+          isAvailable: true,
+          items: [
+            { name: 'Leather Wallet', price: 350, isAvailable: true },
+            { name: 'Signature Perfume / Deo', price: 299, isAvailable: true },
+            { name: 'Wristwatch / Bracelet', price: 399, isAvailable: true },
+            { name: 'Chocolates Pack', price: 120, isAvailable: true },
+            { name: 'Metal Keychain', price: 80, isAvailable: true },
+            { name: 'Sunglasses', price: 250, isAvailable: true },
+            { name: 'Mini Greeting Card', price: 49, isAvailable: true },
+          ],
+        },
+      ],
+    },
     imageUrl:
       'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=800&q=80',
-    stock: 20,
+    stock: 50,
     isAvailable: true,
   },
 ];
 
 async function runSeed() {
+  const upgrade = process.argv.includes('--upgrade');
   await connectDB();
   const admin = await ensureAdminUser();
   console.log(`Admin verified: ${admin.email}`);
@@ -147,6 +213,47 @@ async function runSeed() {
       await Product.create(item);
     }
     console.log(`Seeded ${SAMPLE_PRODUCTS.length} Twinn Treasures products.`);
+  } else if (upgrade) {
+    for (const sample of SAMPLE_PRODUCTS) {
+      const existing = await Product.findOne({ category: sample.category });
+      if (!existing) {
+        await Product.create(sample);
+        console.log(`Added missing sample product: ${sample.name}`);
+        continue;
+      }
+      if (sample.bouquetConfig?.enabled && !existing.bouquetConfig?.enabled) {
+        existing.bouquetConfig = sample.bouquetConfig;
+        existing.hasVariants = false;
+        existing.variants = [];
+        existing.packInfo = sample.packInfo;
+        existing.description = sample.description;
+        existing.isCustomizable = true;
+        existing.stock = Math.max(existing.stock || 0, sample.stock);
+        await existing.save();
+        console.log(`Upgraded bouquet config on: ${existing.name}`);
+      } else if (sample.hamperConfig?.enabled && !existing.hamperConfig?.enabled) {
+        existing.hamperConfig = sample.hamperConfig;
+        existing.hasVariants = false;
+        existing.variants = [];
+        existing.packInfo = sample.packInfo;
+        existing.description = sample.description;
+        existing.isCustomizable = true;
+        existing.stock = Math.max(existing.stock || 0, sample.stock);
+        await existing.save();
+        console.log(`Upgraded hamper config on: ${existing.name}`);
+      } else if (sample.category === 'Cards' && existing.variants.length <= 4) {
+        const existingNames = new Set(
+          existing.variants.map((v) => String(v.option || '').trim().toLowerCase())
+        );
+        for (const v of sample.variants) {
+          if (!existingNames.has(v.option.toLowerCase())) {
+            existing.variants.push(v);
+          }
+        }
+        await existing.save();
+        console.log(`Upgraded Card Types on: ${existing.name}`);
+      }
+    }
   } else {
     console.log(`Database already has ${count} products; skipping sample seed.`);
   }

@@ -2,7 +2,10 @@ const express = require('express');
 const Cart = require('../models/Cart');
 const Product = require('../models/Product');
 const { authenticate, requireRole } = require('../middleware/auth');
-const { resolveProductVariant } = require('../utils/variantHelper');
+const {
+  resolveProductSelection,
+  buildSelectionKey,
+} = require('../utils/variantHelper');
 
 const router = express.Router();
 
@@ -22,6 +25,7 @@ async function getFormattedCart(userId) {
       selectedOption: i.selectedOption || '',
       selectedSize: i.selectedSize || '',
       customNote: i.customNote || '',
+      builderConfig: i.builderConfig || undefined,
       quantity: i.quantity,
     }));
     await cart.save();
@@ -30,10 +34,11 @@ async function getFormattedCart(userId) {
 
   const items = cart.items.map((item) => {
     const prod = item.product;
-    const resolved = resolveProductVariant(prod, {
+    const resolved = resolveProductSelection(prod, {
       variantId: item.variantId,
       selectedOption: item.selectedOption,
       selectedSize: item.selectedSize,
+      builderConfig: item.builderConfig,
     });
 
     const unitPrice = resolved.error ? Number(prod.price) : resolved.unitPrice;
@@ -44,9 +49,10 @@ async function getFormattedCart(userId) {
       _id: item._id,
       product: prod,
       variantId: item.variantId || (resolved.variant ? resolved.variant._id : null),
-      selectedOption: item.selectedOption || resolved.selectedOption,
-      selectedSize: item.selectedSize || resolved.selectedSize,
+      selectedOption: resolved.selectedOption || item.selectedOption,
+      selectedSize: resolved.selectedSize || item.selectedSize,
       customNote: item.customNote || '',
+      builderConfig: resolved.builderConfig || item.builderConfig || undefined,
       unitPrice,
       availableStock,
       quantity: item.quantity,
@@ -87,6 +93,7 @@ router.post('/items', async (req, res, next) => {
       selectedOption = '',
       selectedSize = '',
       customNote = '',
+      builderConfig = null,
       quantity = 1,
     } = req.body;
     const qty = parseInt(quantity, 10);
@@ -102,10 +109,11 @@ router.post('/items', async (req, res, next) => {
       return res.status(400).json({ message: 'This item is currently unavailable.' });
     }
 
-    const resolved = resolveProductVariant(product, {
+    const resolved = resolveProductSelection(product, {
       variantId,
       selectedOption,
       selectedSize,
+      builderConfig,
     });
     if (resolved.error) {
       return res.status(400).json({ message: resolved.error });
@@ -117,6 +125,12 @@ router.post('/items', async (req, res, next) => {
 
     const resolvedVariantId = resolved.variant ? resolved.variant._id.toString() : null;
     const normalizedNote = String(customNote || '').trim();
+    const targetKey = buildSelectionKey(
+      productId,
+      resolvedVariantId,
+      normalizedNote,
+      resolved.builderConfig
+    );
 
     let cart = await Cart.findOne({ user: req.user._id });
     if (!cart) {
@@ -124,11 +138,13 @@ router.post('/items', async (req, res, next) => {
     }
 
     const existingIndex = cart.items.findIndex((item) => {
-      const sameProduct = item.product.toString() === productId;
-      const itemVarId = item.variantId ? item.variantId.toString() : null;
-      const sameVariant = itemVarId === resolvedVariantId;
-      const sameNote = (item.customNote || '') === normalizedNote;
-      return sameProduct && sameVariant && sameNote;
+      const itemKey = buildSelectionKey(
+        item.product.toString(),
+        item.variantId ? item.variantId.toString() : null,
+        item.customNote || '',
+        item.builderConfig
+      );
+      return itemKey === targetKey;
     });
 
     const nextQty =
@@ -150,6 +166,7 @@ router.post('/items', async (req, res, next) => {
         selectedOption: resolved.selectedOption,
         selectedSize: resolved.selectedSize,
         customNote: normalizedNote,
+        builderConfig: resolved.builderConfig,
         quantity: qty,
       });
     }
@@ -201,10 +218,11 @@ router.put('/items/:itemId', async (req, res, next) => {
       return res.status(400).json({ message: 'Product is no longer available.' });
     }
 
-    const resolved = resolveProductVariant(product, {
+    const resolved = resolveProductSelection(product, {
       variantId: cartItem.variantId,
       selectedOption: cartItem.selectedOption,
       selectedSize: cartItem.selectedSize,
+      builderConfig: cartItem.builderConfig,
     });
 
     if (resolved.error || resolved.availableStock <= 0) {

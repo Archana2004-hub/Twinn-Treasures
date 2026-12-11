@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { apiClient, extractErrorMessage } from '../services/apiClient';
-import { Cart } from '../types';
+import { BuilderConfigSelection, Cart } from '../types';
 import { useAuth } from './AuthContext';
 
 export interface AddToCartPayload {
@@ -9,6 +9,7 @@ export interface AddToCartPayload {
   selectedOption?: string;
   selectedSize?: string;
   customNote?: string;
+  builderConfig?: BuilderConfigSelection | null;
   quantity?: number;
 }
 
