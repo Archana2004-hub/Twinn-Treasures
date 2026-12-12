@@ -16,6 +16,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { apiClient } from '../../services/apiClient';
 import { useCart } from '../../context/CartContext';
 import { SupportCard } from '../../components/SupportBar';
+import { ProductImageSlider } from '../../components/ProductImageSlider';
 import {
   BouquetBuilderSection,
   BouquetStyle,
@@ -98,6 +99,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const [hamperGroup, setHamperGroup] = useState<string>(defaultHamperGroup?.name || 'Girls');
   const [hamperItems, setHamperItems] = useState<string[]>([]);
   const [hamperCustomized, setHamperCustomized] = useState<boolean>(false);
+  const [lastSelectedTag, setLastSelectedTag] = useState<string>('');
 
   const uniqueOptions = useMemo(() => {
     if (!hasVariants) return [];
@@ -241,6 +243,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
 
   const handleSelectBouquetType = (typeObj: BouquetTypeConfig) => {
     setBouquetType(typeObj.name);
+    setLastSelectedTag(typeObj.name);
     const minAllowed = bouquetStyle === 'Customized' ? 0 : Math.max(1, typeObj.minRoses || 1);
     const maxAllowed = Math.max(minAllowed || 1, typeObj.maxRoses || 50);
     setRoseCount((prev) => Math.min(maxAllowed, Math.max(minAllowed, prev)));
@@ -248,11 +251,18 @@ export function ProductDetailScreen({ route, navigation }: Props) {
 
   const handleSelectBouquetStyle = (style: BouquetStyle) => {
     setBouquetStyle(style);
+    setLastSelectedTag(style);
     const minAllowed = style === 'Customized' ? 0 : Math.max(1, activeBouquetTypeObj?.minRoses || 1);
     setRoseCount((prev) => Math.max(minAllowed, prev));
   };
 
+  const handleSelectRoseColor = (color: string) => {
+    setRoseColor(color);
+    setLastSelectedTag(color);
+  };
+
   const handleToggleBouquetAddon = (addonName: string) => {
+    setLastSelectedTag(addonName);
     setBouquetAddons((prev) =>
       prev.includes(addonName) ? prev.filter((a) => a !== addonName) : [...prev, addonName]
     );
@@ -260,10 +270,12 @@ export function ProductDetailScreen({ route, navigation }: Props) {
 
   const handleSelectHamperGroup = (groupObj: HamperGroupConfig) => {
     setHamperGroup(groupObj.name);
+    setLastSelectedTag(groupObj.name);
     setHamperItems([]);
   };
 
   const handleToggleHamperItem = (itemName: string) => {
+    setLastSelectedTag(itemName);
     setHamperItems((prev) =>
       prev.includes(itemName) ? prev.filter((n) => n !== itemName) : [...prev, itemName]
     );
@@ -280,6 +292,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
 
   const handleSelectOption = (opt: string) => {
     setSelectedOption(opt);
+    setLastSelectedTag(opt);
     const matching = product.variants.filter((v) => (v.option || '').trim() === opt);
     const keepCurrentSize = matching.find(
       (v) => (v.size || '').trim() === selectedSize && v.isAvailable !== false && v.stock > 0
@@ -296,8 +309,29 @@ export function ProductDetailScreen({ route, navigation }: Props) {
 
   const handleSelectSize = (sz: string) => {
     setSelectedSize(sz);
+    setLastSelectedTag(sz);
     setQuantity(1);
   };
+
+  const sliderSelectedTags = useMemo(() => {
+    if (isBouquet) {
+      return [lastSelectedTag, roseColor, bouquetStyle, bouquetType].filter(Boolean);
+    }
+    if (isHamper) {
+      return [lastSelectedTag, hamperGroup].filter(Boolean);
+    }
+    return [lastSelectedTag, selectedSize, selectedOption].filter(Boolean);
+  }, [
+    isBouquet,
+    isHamper,
+    lastSelectedTag,
+    roseColor,
+    bouquetStyle,
+    bouquetType,
+    hamperGroup,
+    selectedSize,
+    selectedOption,
+  ]);
 
   const isCardSimpleVariants =
     product.category === 'Cards' &&
@@ -391,9 +425,11 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <View style={styles.heroWrap}>
-          <Image source={{ uri: product.imageUrl }} style={styles.heroImage} />
-        </View>
+        <ProductImageSlider
+          mainImageUrl={product.imageUrl}
+          galleryImages={product.images}
+          selectedTags={sliderSelectedTags}
+        />
 
         <View style={styles.content}>
           <View style={styles.badges}>
@@ -443,7 +479,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
               bouquetStyle={bouquetStyle}
               onSelectStyle={handleSelectBouquetStyle}
               roseColor={roseColor}
-              onSelectColor={setRoseColor}
+              onSelectColor={handleSelectRoseColor}
               roseCount={roseCount}
               onChangeRoseCount={setRoseCount}
               selectedAddons={bouquetAddons}
@@ -480,8 +516,10 @@ export function ProductDetailScreen({ route, navigation }: Props) {
                         !avail && styles.optionChipUnavailable,
                       ]}
                       onPress={() => {
-                        setSelectedOption((variant.option || '').trim());
+                        const opt = (variant.option || '').trim();
+                        setSelectedOption(opt);
                         setSelectedSize((variant.size || '').trim());
+                        setLastSelectedTag(opt);
                         setQuantity(1);
                       }}
                     >

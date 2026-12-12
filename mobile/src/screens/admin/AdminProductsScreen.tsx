@@ -24,6 +24,7 @@ export type AdminProductsStackParamList = {
   AdminProductsList: undefined;
   AdminProductForm: { product?: Product } | undefined;
   AdminBanners: undefined;
+  AdminCategories: undefined;
 };
 
 type Props = NativeStackScreenProps<AdminProductsStackParamList, 'AdminProductsList'>;
@@ -280,12 +281,19 @@ export function AdminProductsScreen({ navigation }: Props) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>Gift Catalog</Text>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}>
+          <TouchableOpacity
+            style={styles.slidesBtn}
+            onPress={() => navigation.navigate('AdminCategories')}
+          >
+            <Ionicons name="pricetags-outline" size={15} color={COLORS.primaryDark} />
+            <Text style={styles.slidesBtnText}>Categories</Text>
+          </TouchableOpacity>
           <TouchableOpacity
             style={styles.slidesBtn}
             onPress={() => navigation.navigate('AdminBanners')}
           >
-            <Ionicons name="images-outline" size={16} color={COLORS.primaryDark} />
+            <Ionicons name="images-outline" size={15} color={COLORS.primaryDark} />
             <Text style={styles.slidesBtnText}>Slides</Text>
           </TouchableOpacity>
           <TouchableOpacity

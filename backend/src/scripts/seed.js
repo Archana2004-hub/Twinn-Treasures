@@ -3,6 +3,7 @@ const { connectDB } = require('../config/db');
 const Product = require('../models/Product');
 const Banner = require('../models/Banner');
 const { ensureAdminUser } = require('../utils/seedAdmin');
+const { ensureDefaultCategories } = require('../routes/categoryRoutes');
 
 const SAMPLE_BANNERS = [
   {
@@ -88,7 +89,7 @@ const SAMPLE_PRODUCTS = [
     isAvailable: true,
   },
   {
-    name: 'Handcrafted Greeting & Gift Cards',
+    name: ' Greeting  Cards',
     description:
       'Artisan handmade greeting cards crafted with love for birthdays, anniversaries, and surprises. Select your card type to view instant rates.',
     price: 49,
@@ -206,6 +207,7 @@ async function runSeed() {
   await connectDB();
   const admin = await ensureAdminUser();
   console.log(`Admin verified: ${admin.email}`);
+  await ensureDefaultCategories();
 
   const count = await Product.countDocuments();
   if (count === 0) {

@@ -12,6 +12,7 @@ const cartRoutes = require('./routes/cartRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const adminOrderRoutes = require('./routes/adminOrderRoutes');
 const bannerRoutes = require('./routes/bannerRoutes');
+const categoryRoutes = require('./routes/categoryRoutes');
 const reviewRoutes = require('./routes/reviewRoutes');
 const settingsRoutes = require('./routes/settingsRoutes');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
@@ -84,6 +85,7 @@ function createApp() {
   app.use('/api/orders', orderRoutes);
   app.use('/api/admin', adminOrderRoutes);
   app.use('/api/banners', bannerRoutes);
+  app.use('/api/categories', categoryRoutes);
   app.use('/api/reviews', reviewRoutes);
   app.use('/api/settings', settingsRoutes);
 

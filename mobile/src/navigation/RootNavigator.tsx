@@ -25,6 +25,7 @@ import { AdminDashboardScreen } from '../screens/admin/AdminDashboardScreen';
 import { AdminProductsScreen, AdminProductsStackParamList } from '../screens/admin/AdminProductsScreen';
 import { AdminProductFormScreen } from '../screens/admin/AdminProductFormScreen';
 import { AdminBannersScreen } from '../screens/admin/AdminBannersScreen';
+import { AdminCategoriesScreen } from '../screens/admin/AdminCategoriesScreen';
 import { AdminOrdersScreen, AdminOrdersStackParamList } from '../screens/admin/AdminOrdersScreen';
 import { AdminOrderDetailScreen } from '../screens/admin/AdminOrderDetailScreen';
 import { AdminReviewsScreen } from '../screens/admin/AdminReviewsScreen';
@@ -179,6 +180,11 @@ function AdminProductsNavigator() {
         name="AdminBanners"
         component={AdminBannersScreen}
         options={{ title: 'Home Slides / Banners' }}
+      />
+      <AdminProductsStack.Screen
+        name="AdminCategories"
+        component={AdminCategoriesScreen}
+        options={{ title: 'Manage Categories' }}
       />
     </AdminProductsStack.Navigator>
   );

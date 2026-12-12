@@ -21,7 +21,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { openInstagramProfile, SHOP_INSTAGRAM_HANDLE } from '../../services/support';
 import { CARD_SHADOW, COLORS, PRODUCT_CATEGORIES } from '../../theme/theme';
-import { Banner, Product } from '../../types';
+import { Banner, Category, Product } from '../../types';
 import { BrandLogo } from '../../components/BrandLogo';
 import { BannerCarousel } from '../../components/BannerCarousel';
 import { SupportFloatingButtons } from '../../components/SupportBar';
@@ -50,6 +50,16 @@ export function ShopScreen({ navigation }: Props) {
   const { addToCart } = useCart();
   const [products, setProducts] = useState<Product[]>([]);
   const [banners, setBanners] = useState<Banner[]>([]);
+  const [categories, setCategories] = useState<Category[]>(
+    PRODUCT_CATEGORIES.filter((c) => c !== 'All').map((name, idx) => ({
+      _id: name,
+      name,
+      shortLabel: CATEGORY_TILES[name]?.shortLabel || name,
+      icon: CATEGORY_TILES[name]?.icon || 'gift',
+      sortOrder: idx + 1,
+      isActive: true,
+    }))
+  );
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
@@ -62,6 +72,17 @@ export function ShopScreen({ navigation }: Props) {
       setBanners(res.data.banners || []);
     } catch {
       // keep existing banners
+    }
+  }, []);
+
+  const fetchCategories = useCallback(async () => {
+    try {
+      const res = await apiClient.get<{ categories: Category[] }>('/categories');
+      if (Array.isArray(res.data.categories) && res.data.categories.length > 0) {
+        setCategories(res.data.categories);
+      }
+    } catch {
+      // keep fallback categories
     }
   }, []);
 
@@ -87,12 +108,14 @@ export function ShopScreen({ navigation }: Props) {
 
   useEffect(() => {
     fetchBanners();
-  }, [fetchBanners]);
+    fetchCategories();
+  }, [fetchBanners, fetchCategories]);
 
   useFocusEffect(
     useCallback(() => {
       fetchBanners();
-    }, [fetchBanners])
+      fetchCategories();
+    }, [fetchBanners, fetchCategories])
   );
 
   useEffect(() => {
@@ -164,21 +187,25 @@ export function ShopScreen({ navigation }: Props) {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.catRow}
       >
-        {PRODUCT_CATEGORIES.map((cat) => {
-          const active = selectedCategory === cat;
-          const tile = CATEGORY_TILES[cat] || {
-            icon: 'gift' as const,
-            shortLabel: cat,
-          };
+        {[
+          { name: 'All', shortLabel: 'All', icon: 'sparkles' },
+          ...categories.map((c) => ({
+            name: c.name,
+            shortLabel: c.shortLabel || CATEGORY_TILES[c.name]?.shortLabel || c.name,
+            icon: c.icon || CATEGORY_TILES[c.name]?.icon || 'gift',
+          })),
+        ].map((catItem) => {
+          const active = selectedCategory === catItem.name;
+          const iconName = catItem.icon as keyof typeof Ionicons.glyphMap;
           return (
             <TouchableOpacity
-              key={cat}
+              key={catItem.name}
               style={styles.catTile}
-              onPress={() => setSelectedCategory(cat)}
+              onPress={() => setSelectedCategory(catItem.name)}
             >
               <View style={[styles.catCircle, active && styles.catCircleActive]}>
                 <Ionicons
-                  name={tile.icon}
+                  name={iconName}
                   size={20}
                   color={active ? '#FFFFFF' : COLORS.primaryDark}
                 />
@@ -187,7 +214,7 @@ export function ShopScreen({ navigation }: Props) {
                 style={[styles.catLabel, active && styles.catLabelActive]}
                 numberOfLines={1}
               >
-                {tile.shortLabel}
+                {catItem.shortLabel}
               </Text>
             </TouchableOpacity>
           );
@@ -326,6 +353,7 @@ export function ShopScreen({ navigation }: Props) {
               onRefresh={() => {
                 setRefreshing(true);
                 fetchBanners();
+                fetchCategories();
                 fetchProducts();
               }}
               tintColor={COLORS.primary}

@@ -1,6 +1,7 @@
 const express = require('express');
 const Product = require('../models/Product');
-const { PRODUCT_CATEGORIES } = require('../constants/orderStatus');
+const Category = require('../models/Category');
+const { ensureDefaultCategories } = require('./categoryRoutes');
 const { authenticate, optionalAuth, requireRole } = require('../middleware/auth');
 const { uploadImage } = require('../middleware/upload');
 const {
@@ -9,6 +10,7 @@ const {
 } = require('../config/cloudinary');
 const {
   parseVariantsPayload,
+  parseGalleryImagesPayload,
   parseBouquetConfigPayload,
   parseHamperConfigPayload,
 } = require('../utils/variantHelper');
@@ -60,9 +62,11 @@ router.get('/', optionalAuth, async (req, res, next) => {
     const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 50));
     const skip = (pageNum - 1) * limitNum;
 
-    const [products, total] = await Promise.all([
+    await ensureDefaultCategories();
+    const [products, total, categoryDocs] = await Promise.all([
       Product.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limitNum),
       Product.countDocuments(filter),
+      Category.find({ isActive: true }).sort({ sortOrder: 1, createdAt: 1 }),
     ]);
 
     return res.json({
@@ -70,7 +74,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
       total,
       page: pageNum,
       totalPages: Math.ceil(total / limitNum) || 1,
-      categories: PRODUCT_CATEGORIES,
+      categories: categoryDocs.map((c) => c.name),
     });
   } catch (err) {
     return next(err);
@@ -114,10 +118,12 @@ router.post(
         isAvailable,
         imageUrl: bodyImageUrl,
         imagePublicId: bodyPublicId,
+        images: rawImages,
       } = req.body;
 
       let imageUrl = bodyImageUrl ? String(bodyImageUrl).trim() : '';
       let imagePublicId = bodyPublicId ? String(bodyPublicId).trim() : '';
+      const parsedImages = parseGalleryImagesPayload(rawImages) || [];
 
       if (req.file) {
         const baseUrl = `${req.protocol}://${req.get('host')}`;
@@ -128,6 +134,11 @@ router.post(
         );
         imageUrl = uploaded.imageUrl;
         imagePublicId = uploaded.imagePublicId;
+      }
+
+      if (!imageUrl && parsedImages.length > 0) {
+        imageUrl = parsedImages[0].url;
+        imagePublicId = parsedImages[0].publicId || '';
       }
 
       if (!imageUrl) {
@@ -163,6 +174,7 @@ router.post(
         isAvailable: parseBoolean(isAvailable, true),
         imageUrl,
         imagePublicId,
+        images: parsedImages,
       });
 
       return res.status(201).json({
@@ -204,6 +216,7 @@ router.put(
         isAvailable,
         imageUrl: bodyImageUrl,
         imagePublicId: bodyPublicId,
+        images: rawImages,
       } = req.body;
 
       if (name !== undefined) product.name = name;
@@ -249,6 +262,18 @@ router.put(
         product.isAvailable = parseBoolean(isAvailable, product.isAvailable);
       }
 
+      const parsedImages = parseGalleryImagesPayload(rawImages);
+      const removedPublicIds = [];
+      if (parsedImages !== undefined) {
+        const nextIds = new Set(parsedImages.map((img) => img.publicId).filter(Boolean));
+        for (const oldImg of product.images || []) {
+          if (oldImg.publicId && !nextIds.has(oldImg.publicId)) {
+            removedPublicIds.push(oldImg.publicId);
+          }
+        }
+        product.images = parsedImages;
+      }
+
       if (req.file) {
         const oldPublicId = product.imagePublicId;
         const baseUrl = `${req.protocol}://${req.get('host')}`;
@@ -259,18 +284,28 @@ router.put(
         );
         product.imageUrl = uploaded.imageUrl;
         product.imagePublicId = uploaded.imagePublicId;
-        if (oldPublicId) {
-          await deleteFromCloudinary(oldPublicId);
+        if (oldPublicId && !product.images.some((i) => i.publicId === oldPublicId)) {
+          removedPublicIds.push(oldPublicId);
         }
       } else if (bodyImageUrl) {
         const nextUrl = String(bodyImageUrl).trim();
-        if (nextUrl !== product.imageUrl && product.imagePublicId) {
-          await deleteFromCloudinary(product.imagePublicId);
+        if (
+          nextUrl !== product.imageUrl &&
+          product.imagePublicId &&
+          !product.images.some((i) => i.publicId === product.imagePublicId)
+        ) {
+          removedPublicIds.push(product.imagePublicId);
           product.imagePublicId = '';
         }
         product.imageUrl = nextUrl;
         if (bodyPublicId !== undefined) {
           product.imagePublicId = String(bodyPublicId).trim();
+        }
+      }
+
+      for (const pubId of new Set(removedPublicIds)) {
+        if (pubId && pubId !== product.imagePublicId) {
+          await deleteFromCloudinary(pubId);
         }
       }
 
@@ -345,15 +380,21 @@ router.patch(
   }
 );
 
-// Admin: Delete product
+// Admin: Delete product (cleans up main image + all gallery images from Cloudinary)
 router.delete('/:id', authenticate, requireRole('admin'), async (req, res, next) => {
   try {
     const product = await Product.findByIdAndDelete(req.params.id);
     if (!product) {
       return res.status(404).json({ message: 'Product not found.' });
     }
-    if (product.imagePublicId) {
-      await deleteFromCloudinary(product.imagePublicId);
+    const pubIds = new Set(
+      [
+        product.imagePublicId,
+        ...(product.images || []).map((img) => img.publicId),
+      ].filter(Boolean)
+    );
+    for (const pubId of pubIds) {
+      await deleteFromCloudinary(pubId);
     }
     return res.json({ message: 'Product deleted successfully.' });
   } catch (err) {

@@ -593,3 +593,63 @@ test('Gift Hamper Builder: Girls & Boys tick-box items, Customized option, and A
   assert.equal(addGirls.body.cart.items[0].unitPrice, 309);
   assert.equal(addGirls.body.cart.items[0].selectedOption, 'Girls Hamper • Customized');
 });
+
+test('Dynamic Categories CRUD & Product Multi-Image Gallery', async () => {
+  // Initial GET /api/categories returns 5 default categories
+  const initCats = await request(app).get('/api/categories');
+  assert.equal(initCats.status, 200);
+  assert.equal(initCats.body.categories.length, 5);
+
+  // Customer cannot create category
+  const userBlocked = await request(app)
+    .post('/api/categories')
+    .set('Authorization', `Bearer ${userToken}`)
+    .send({ name: 'Neon Lamps', icon: 'bulb' });
+  assert.equal(userBlocked.status, 403);
+
+  // Admin creates custom category
+  const addCat = await request(app)
+    .post('/api/categories')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ name: 'Neon Lamps', shortLabel: 'Lamps', icon: 'sparkles', sortOrder: 6 });
+  assert.equal(addCat.status, 201);
+  const newCat = addCat.body.category;
+
+  // Admin creates product in new category with multiple gallery images
+  const prodRes = await request(app)
+    .post('/api/products')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      name: 'Custom Name Neon Lamp',
+      description: 'LED lamp with option-linked photos',
+      price: 799,
+      stock: 15,
+      category: 'Neon Lamps',
+      imageUrl: 'https://example.com/lamp-main.jpg',
+      images: [
+        { url: 'https://example.com/lamp-pink.jpg', optionTag: 'Pink' },
+        { url: 'https://example.com/lamp-gold.jpg', optionTag: 'Gold' },
+      ],
+    });
+  assert.equal(prodRes.status, 201);
+  assert.equal(prodRes.body.product.category, 'Neon Lamps');
+  assert.equal(prodRes.body.product.images.length, 2);
+  assert.equal(prodRes.body.product.images[0].optionTag, 'Pink');
+
+  // Admin renames category -> updates linked product category automatically
+  const editCat = await request(app)
+    .put(`/api/categories/${newCat._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ name: 'LED & Neon Gifts' });
+  assert.equal(editCat.status, 200);
+
+  const fetchedProd = await request(app).get(`/api/products/${prodRes.body.product._id}`);
+  assert.equal(fetchedProd.status, 200);
+  assert.equal(fetchedProd.body.product.category, 'LED & Neon Gifts');
+
+  // Admin deletes category
+  const delCat = await request(app)
+    .delete(`/api/categories/${newCat._id}`)
+    .set('Authorization', `Bearer ${adminToken}`);
+  assert.equal(delCat.status, 200);
+});

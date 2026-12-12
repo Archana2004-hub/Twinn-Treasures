@@ -91,6 +91,22 @@ export interface BuilderConfigSelection {
   selectedAddons?: BuilderAddonSnapshot[];
 }
 
+export interface Category {
+  _id: string;
+  name: string;
+  shortLabel: string;
+  icon: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface ProductGalleryImage {
+  _id?: string;
+  url: string;
+  publicId?: string;
+  optionTag?: string;
+}
+
 export interface Product {
   _id: string;
   name: string;
@@ -106,6 +122,7 @@ export interface Product {
   hamperConfig?: HamperConfig;
   imageUrl: string;
   imagePublicId?: string;
+  images?: ProductGalleryImage[];
   stock: number;
   isAvailable: boolean;
   createdAt?: string;

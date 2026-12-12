@@ -1,5 +1,13 @@
 const mongoose = require('mongoose');
-const { PRODUCT_CATEGORIES } = require('../constants/orderStatus');
+
+const productGalleryImageSchema = new mongoose.Schema(
+  {
+    url: { type: String, required: true, trim: true },
+    publicId: { type: String, trim: true, default: '' },
+    optionTag: { type: String, trim: true, default: '', maxlength: 80 },
+  },
+  { _id: true }
+);
 
 const productVariantSchema = new mongoose.Schema(
   {
@@ -98,8 +106,10 @@ const productSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: PRODUCT_CATEGORIES,
+      required: [true, 'Category is required'],
+      trim: true,
       default: 'Photo Frames',
+      maxlength: [60, 'Category cannot exceed 60 characters'],
     },
     brand: {
       type: String,
@@ -143,6 +153,10 @@ const productSchema = new mongoose.Schema(
       type: String,
       trim: true,
       default: '',
+    },
+    images: {
+      type: [productGalleryImageSchema],
+      default: [],
     },
     stock: {
       type: Number,

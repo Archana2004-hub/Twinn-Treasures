@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -24,7 +25,13 @@ import {
   TOKEN_STORAGE_KEY,
 } from '../../services/apiClient';
 import { COLORS, PRODUCT_CATEGORIES } from '../../theme/theme';
-import { BouquetConfig, HamperConfig, ProductVariant } from '../../types';
+import {
+  BouquetConfig,
+  Category,
+  HamperConfig,
+  ProductGalleryImage,
+  ProductVariant,
+} from '../../types';
 import {
   AdminBouquetEditor,
   DEFAULT_BOUQUET_COLORS,
@@ -244,7 +251,114 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
   const [pickedAsset, setPickedAsset] = useState<ImagePicker.ImagePickerAsset | null>(
     null
   );
+  const [galleryImages, setGalleryImages] = useState<ProductGalleryImage[]>(
+    editingProduct?.images || []
+  );
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [availableCategories, setAvailableCategories] = useState<string[]>(
+    SELECTABLE_CATEGORIES as string[]
+  );
   const [saving, setSaving] = useState(false);
+
+  const loadCategories = useCallback(async () => {
+    try {
+      const res = await apiClient.get<{ categories: Category[] }>('/categories', {
+        params: { includeInactive: 'true' },
+      });
+      const names = (res.data.categories || []).map((c) => c.name).filter(Boolean);
+      if (names.length > 0) {
+        setAvailableCategories(names);
+      }
+    } catch {
+      // keep fallback categories
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadCategories();
+    }, [loadCategories])
+  );
+
+  const optionTagSuggestions = useMemo(() => {
+    const tags = new Set<string>();
+    if (pricingMode === 'bouquet') {
+      bouquetTypes.forEach((t) => t.name.trim() && tags.add(t.name.trim()));
+      bouquetColors.forEach((c) => c.name.trim() && tags.add(c.name.trim()));
+      tags.add('Add Rose');
+      tags.add('Rose with Photo');
+      tags.add('Rose with Chocolate');
+      tags.add('Customized');
+    } else if (pricingMode === 'hamper') {
+      hamperGroups.forEach((g) => g.name.trim() && tags.add(g.name.trim()));
+    } else if (pricingMode === 'variants') {
+      variants.forEach((v) => {
+        if (v.option.trim() && v.option.trim() !== 'Standard Frame') tags.add(v.option.trim());
+        if (v.size.trim() && v.size.trim() !== 'Standard') tags.add(v.size.trim());
+      });
+    }
+    return Array.from(tags);
+  }, [pricingMode, bouquetTypes, bouquetColors, hamperGroups, variants]);
+
+  const addGalleryPhoto = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert('Permission Needed', 'Please allow photo library access.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+    });
+
+    if (result.canceled || result.assets.length === 0) return;
+
+    const asset = result.assets[0];
+    try {
+      setUploadingGallery(true);
+      const formData = new FormData();
+      const filename = asset.fileName || `slide-${Date.now()}.jpg`;
+      const mimeType = asset.mimeType || 'image/jpeg';
+
+      if (Platform.OS === 'web') {
+        const blobRes = await fetch(asset.uri);
+        const blob = await blobRes.blob();
+        formData.append('image', blob, filename);
+      } else {
+        formData.append('image', {
+          uri: asset.uri,
+          name: filename,
+          type: mimeType,
+        } as unknown as Blob);
+      }
+
+      const token = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
+      const uploaded = (await uploadMultipartWithXHR(
+        `${API_URL}/upload/product-image`,
+        'POST',
+        token,
+        formData
+      )) as { imageUrl?: string; imagePublicId?: string };
+
+      if (uploaded.imageUrl) {
+        setGalleryImages((prev) => [
+          ...prev,
+          {
+            url: uploaded.imageUrl!,
+            publicId: uploaded.imagePublicId || '',
+            optionTag: '',
+          },
+        ]);
+      }
+    } catch (err) {
+      Alert.alert('Upload Failed', extractErrorMessage(err, 'Could not upload slide photo'));
+    } finally {
+      setUploadingGallery(false);
+    }
+  };
 
   const pickImage = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -291,7 +405,7 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
       return;
     }
 
-    if (!pickedAsset && !imageUrl.trim()) {
+    if (!pickedAsset && !imageUrl.trim() && galleryImages.length === 0) {
       Alert.alert('Validation Error', 'Please upload an image or provide an image URL.');
       return;
     }
@@ -450,6 +564,7 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
         formData.append('variants', JSON.stringify(formattedVariants));
         formData.append('bouquetConfig', JSON.stringify(bouquetConfigPayload));
         formData.append('hamperConfig', JSON.stringify(hamperConfigPayload));
+        formData.append('images', JSON.stringify(galleryImages));
 
         const filename = pickedAsset.fileName || `gift-${Date.now()}.jpg`;
         const mimeType = pickedAsset.mimeType || 'image/jpeg';
@@ -488,7 +603,8 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
           variants: formattedVariants,
           bouquetConfig: bouquetConfigPayload,
           hamperConfig: hamperConfigPayload,
-          imageUrl: imageUrl.trim(),
+          imageUrl: imageUrl.trim() || galleryImages[0]?.url || '',
+          images: galleryImages,
         };
 
         if (isEditing) {
@@ -558,13 +674,25 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
             multiline
           />
 
-          <Text style={styles.label}>Category</Text>
+          <View style={styles.catHeaderRow}>
+            <Text style={styles.label}>Category</Text>
+            <TouchableOpacity
+              style={styles.manageCatBtn}
+              onPress={() => navigation.navigate('AdminCategories')}
+            >
+              <Ionicons name="add-circle-outline" size={14} color={COLORS.primary} />
+              <Text style={styles.manageCatText}>Add / Edit Categories</Text>
+            </TouchableOpacity>
+          </View>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.catRow}
           >
-            {SELECTABLE_CATEGORIES.map((cat) => {
+            {(availableCategories.includes(category)
+              ? availableCategories
+              : [category, ...availableCategories]
+            ).map((cat) => {
               const active = category === cat;
               return (
                 <TouchableOpacity
@@ -614,6 +742,92 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
               thumbColor={isAvailable ? COLORS.primary : '#64748B'}
             />
           </View>
+        </View>
+
+        {/* Multi-Photo Option-Linked Product Slider */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Option &amp; Gallery Slides</Text>
+          <Text style={styles.subHint}>
+            Add multiple photos and optionally tag each to an option (e.g. Red Rose, Natural, Girls, Boys, Mini Card) so the slide changes automatically when selected.
+          </Text>
+
+          {galleryImages.map((img, gIdx) => (
+            <View key={`gal-${gIdx}-${img.url}`} style={styles.galleryItem}>
+              <Image source={{ uri: img.url }} style={styles.galleryThumb} />
+              <View style={{ flex: 1, gap: 6 }}>
+                <TextInput
+                  style={styles.input}
+                  value={img.optionTag || ''}
+                  onChangeText={(val) =>
+                    setGalleryImages((prev) =>
+                      prev.map((item, i) =>
+                        i === gIdx ? { ...item, optionTag: val } : item
+                      )
+                    )
+                  }
+                  placeholder="Link to option (e.g. Red Rose / Girls)"
+                />
+                {optionTagSuggestions.length > 0 ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 6 }}
+                  >
+                    {optionTagSuggestions.map((tag) => {
+                      const active =
+                        (img.optionTag || '').trim().toLowerCase() === tag.toLowerCase();
+                      return (
+                        <TouchableOpacity
+                          key={tag}
+                          style={[styles.tagChip, active && styles.tagChipActive]}
+                          onPress={() =>
+                            setGalleryImages((prev) =>
+                              prev.map((item, i) =>
+                                i === gIdx
+                                  ? { ...item, optionTag: active ? '' : tag }
+                                  : item
+                              )
+                            )
+                          }
+                        >
+                          <Text
+                            style={[
+                              styles.tagChipText,
+                              active && styles.tagChipTextActive,
+                            ]}
+                          >
+                            {tag}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                ) : null}
+              </View>
+              <TouchableOpacity
+                onPress={() =>
+                  setGalleryImages((prev) => prev.filter((_, i) => i !== gIdx))
+                }
+              >
+                <Ionicons name="trash-outline" size={20} color={COLORS.danger} />
+              </TouchableOpacity>
+            </View>
+          ))}
+
+          <TouchableOpacity
+            style={styles.addRowBtn}
+            disabled={uploadingGallery}
+            onPress={addGalleryPhoto}
+          >
+            {uploadingGallery ? (
+              <ActivityIndicator size="small" color={COLORS.primary} />
+            ) : (
+              <>
+                <Ionicons name="images-outline" size={18} color={COLORS.primary} />
+                <Text style={styles.addRowText}>Add Product Slide Photo</Text>
+              </>
+            )}
+          </TouchableOpacity>
         </View>
 
         <View style={styles.card}>
@@ -1051,5 +1265,56 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '800',
     fontSize: 15,
+  },
+  catHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  manageCatBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  manageCatText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.primary,
+  },
+  galleryItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.inputBg,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 8,
+  },
+  galleryThumb: {
+    width: 60,
+    height: 60,
+    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+  },
+  tagChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  tagChipActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  tagChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  tagChipTextActive: {
+    color: '#FFFFFF',
   },
 });

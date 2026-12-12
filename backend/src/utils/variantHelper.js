@@ -35,6 +35,41 @@ function parseVariantsPayload(raw) {
   });
 }
 
+function parseGalleryImagesPayload(raw) {
+  if (raw === undefined || raw === null || raw === '') return undefined;
+
+  let list = raw;
+  if (typeof raw === 'string') {
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      const err = new Error('Invalid images JSON format.');
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  if (!Array.isArray(list)) {
+    const err = new Error('Images must be an array.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  return list
+    .filter((entry) => entry && String(entry.url || '').trim())
+    .map((entry) => {
+      const item = {
+        url: String(entry.url).trim(),
+        publicId: String(entry.publicId || '').trim(),
+        optionTag: String(entry.optionTag || '').trim(),
+      };
+      if (entry._id && /^[a-f\d]{24}$/i.test(String(entry._id))) {
+        item._id = entry._id;
+      }
+      return item;
+    });
+}
+
 function parseJsonObject(raw, label) {
   if (raw === undefined || raw === null || raw === '') return undefined;
   let obj = raw;
@@ -433,6 +468,7 @@ async function restoreOrderStock(order) {
 
 module.exports = {
   parseVariantsPayload,
+  parseGalleryImagesPayload,
   parseBouquetConfigPayload,
   parseHamperConfigPayload,
   resolveProductVariant,
