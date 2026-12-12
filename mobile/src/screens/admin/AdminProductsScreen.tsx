@@ -281,29 +281,30 @@ export function AdminProductsScreen({ navigation }: Props) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <Text style={styles.title}>Gift Catalog</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}>
-          <TouchableOpacity
-            style={styles.slidesBtn}
-            onPress={() => navigation.navigate('AdminCategories')}
-          >
-            <Ionicons name="pricetags-outline" size={15} color={COLORS.primaryDark} />
-            <Text style={styles.slidesBtnText}>Categories</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.slidesBtn}
-            onPress={() => navigation.navigate('AdminBanners')}
-          >
-            <Ionicons name="images-outline" size={15} color={COLORS.primaryDark} />
-            <Text style={styles.slidesBtnText}>Slides</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.addBtn}
-            onPress={() => navigation.navigate('AdminProductForm')}
-          >
-            <Ionicons name="add" size={18} color="#FFFFFF" />
-            <Text style={styles.addBtnText}>Add Item</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={styles.addBtn}
+          onPress={() => navigation.navigate('AdminProductForm')}
+        >
+          <Ionicons name="add" size={18} color="#FFFFFF" />
+          <Text style={styles.addBtnText}>Add Item</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.quickToolbar}>
+        <TouchableOpacity
+          style={[styles.slidesBtn, { flex: 1, justifyContent: 'center' }]}
+          onPress={() => navigation.navigate('AdminCategories')}
+        >
+          <Ionicons name="pricetags-outline" size={16} color={COLORS.primaryDark} />
+          <Text style={styles.slidesBtnText}>Categories</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.slidesBtn, { flex: 1, justifyContent: 'center' }]}
+          onPress={() => navigation.navigate('AdminBanners')}
+        >
+          <Ionicons name="images-outline" size={16} color={COLORS.primaryDark} />
+          <Text style={styles.slidesBtnText}>Home Slides</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.searchWrap}>
@@ -394,6 +395,12 @@ const styles = StyleSheet.create({
     color: COLORS.primaryDark,
     fontWeight: '800',
     fontSize: 13,
+  },
+  quickToolbar: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 16,
+    marginBottom: 10,
   },
   searchWrap: {
     flexDirection: 'row',

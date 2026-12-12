@@ -7,17 +7,27 @@ const router = express.Router();
 
 const DEFAULT_CATEGORIES = [
   { name: 'Flower Bouquets', shortLabel: 'Bouquets', icon: 'rose', sortOrder: 1, isActive: true },
-  { name: 'Cards', shortLabel: 'Cards', icon: 'mail-open', sortOrder: 2, isActive: true },
+  { name: 'Cards', shortLabel: 'Gift Cards', icon: 'mail-open', sortOrder: 2, isActive: true },
   { name: 'Photo Frames', shortLabel: 'Frames', icon: 'image', sortOrder: 3, isActive: true },
-  { name: 'Personalized Gifts', shortLabel: 'Custom', icon: 'heart', sortOrder: 4, isActive: true },
-  { name: 'Gift Hampers', shortLabel: 'Hampers', icon: 'gift', sortOrder: 5, isActive: true },
+  { name: 'Chocolate Boxes', shortLabel: 'Choc Box', icon: 'cafe', sortOrder: 4, isActive: true },
+  { name: 'Personalized Gifts', shortLabel: 'Custom', icon: 'heart', sortOrder: 5, isActive: true },
+  { name: 'Gift Hampers', shortLabel: 'Hampers', icon: 'gift', sortOrder: 6, isActive: true },
 ];
 
 async function ensureDefaultCategories() {
   const count = await Category.countDocuments();
   if (count === 0) {
     await Category.insertMany(DEFAULT_CATEGORIES);
+    return;
   }
+  const hasChoc = await Category.findOne({ name: 'Chocolate Boxes' });
+  if (!hasChoc) {
+    await Category.create(DEFAULT_CATEGORIES[3]).catch(() => {});
+  }
+  await Category.updateOne(
+    { name: 'Cards', shortLabel: 'Cards' },
+    { $set: { shortLabel: 'Gift Cards' } }
+  );
 }
 
 // Public: list active categories (Admin can pass includeInactive=true)

@@ -29,6 +29,7 @@ export function ProductImageSlider({
 }: Props) {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const isDraggingRef = useRef(false);
 
   const slides: ProductGalleryImage[] = useMemo(() => {
     const seen = new Set<string>();
@@ -84,7 +85,24 @@ export function ProductImageSlider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tagsKey, slides.length]);
 
+  useEffect(() => {
+    if (slides.length <= 1) return;
+    const timer = setInterval(() => {
+      if (isDraggingRef.current) return;
+      setActiveIndex((prev) => {
+        const next = (prev + 1) % slides.length;
+        scrollRef.current?.scrollTo({
+          x: next * SCREEN_WIDTH,
+          animated: true,
+        });
+        return next;
+      });
+    }, 3200);
+    return () => clearInterval(timer);
+  }, [slides.length]);
+
   const onMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    isDraggingRef.current = false;
     const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
     if (!Number.isNaN(idx)) {
       setActiveIndex(Math.max(0, Math.min(slides.length - 1, idx)));
@@ -102,6 +120,12 @@ export function ProductImageSlider({
         nestedScrollEnabled
         decelerationRate="fast"
         showsHorizontalScrollIndicator={false}
+        onScrollBeginDrag={() => {
+          isDraggingRef.current = true;
+        }}
+        onScrollEndDrag={() => {
+          isDraggingRef.current = false;
+        }}
         onMomentumScrollEnd={onMomentumEnd}
         scrollEventThrottle={16}
       >

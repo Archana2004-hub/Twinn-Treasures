@@ -39,8 +39,9 @@ const CATEGORY_TILES: Record<
 > = {
   All: { icon: 'sparkles', shortLabel: 'All' },
   'Flower Bouquets': { icon: 'rose', shortLabel: 'Bouquets' },
-  Cards: { icon: 'mail-open', shortLabel: 'Cards' },
+  Cards: { icon: 'mail-open', shortLabel: 'Gift Cards' },
   'Photo Frames': { icon: 'image', shortLabel: 'Frames' },
+  'Chocolate Boxes': { icon: 'cafe', shortLabel: 'Choc Box' },
   'Personalized Gifts': { icon: 'heart', shortLabel: 'Custom' },
   'Gift Hampers': { icon: 'gift', shortLabel: 'Hampers' },
 };
@@ -456,10 +457,10 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   catCircle: {
-    width: 54,
-    height: 54,
+    width: 56,
+    height: 56,
     borderRadius: 20,
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.primaryLight,
     borderWidth: 1.5,
     borderColor: COLORS.accentGold,
     alignItems: 'center',
@@ -467,7 +468,7 @@ const styles = StyleSheet.create({
     ...CARD_SHADOW,
   },
   catCircleActive: {
-    backgroundColor: COLORS.primaryDark,
+    backgroundColor: COLORS.primary,
     borderColor: COLORS.primaryDark,
   },
   catLabel: {

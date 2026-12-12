@@ -595,10 +595,11 @@ test('Gift Hamper Builder: Girls & Boys tick-box items, Customized option, and A
 });
 
 test('Dynamic Categories CRUD & Product Multi-Image Gallery', async () => {
-  // Initial GET /api/categories returns 5 default categories
+  // Initial GET /api/categories returns 6 default categories
   const initCats = await request(app).get('/api/categories');
   assert.equal(initCats.status, 200);
-  assert.equal(initCats.body.categories.length, 5);
+  assert.equal(initCats.body.categories.length, 6);
+  assert.ok(initCats.body.categories.some((c) => c.name === 'Chocolate Boxes'));
 
   // Customer cannot create category
   const userBlocked = await request(app)

@@ -25,12 +25,17 @@ export function HamperBuilderSection({
 }: Props) {
   const activeGroup =
     config.groups.find((g) => g.name === hamperGroup) || config.groups[0];
+  const isGirlsBoys = config.groups.some((g) =>
+    ['girls', 'boys'].includes(g.name.trim().toLowerCase())
+  );
 
   return (
     <View style={styles.wrap}>
-      {/* Step 1: Girls vs Boys */}
+      {/* Step 1: Group / Box Style */}
       <View style={styles.card}>
-        <Text style={styles.label}>1. Choose Hamper For</Text>
+        <Text style={styles.label}>
+          {isGirlsBoys ? '1. Choose Hamper For' : '1. Choose Box Style'}
+        </Text>
         <View style={styles.groupRow}>
           {config.groups.map((grp) => {
             const active = grp.name === hamperGroup;

@@ -46,12 +46,50 @@ export const DEFAULT_HAMPER_GROUPS: EditableHamperGroup[] = [
   },
 ];
 
+export const DEFAULT_CHOCOLATE_BOX_GROUPS: EditableHamperGroup[] = [
+  {
+    name: 'Classic Gift Box',
+    basePrice: '60',
+    customExtraPrice: '0',
+    isAvailable: true,
+    items: [
+      { name: 'KitKat', price: '30', isAvailable: true },
+      { name: 'Munch', price: '20', isAvailable: true },
+      { name: 'Dairy Milk Silk', price: '120', isAvailable: true },
+      { name: '5 Star', price: '25', isAvailable: true },
+      { name: 'Perk', price: '20', isAvailable: true },
+      { name: 'Snickers', price: '50', isAvailable: true },
+      { name: 'Milky Bar', price: '25', isAvailable: true },
+      { name: 'Kinder Joy', price: '60', isAvailable: true },
+      { name: 'Ferrero Rocher (3 pcs)', price: '180', isAvailable: true },
+    ],
+  },
+  {
+    name: 'Heart Luxury Box',
+    basePrice: '120',
+    customExtraPrice: '0',
+    isAvailable: true,
+    items: [
+      { name: 'KitKat', price: '30', isAvailable: true },
+      { name: 'Munch', price: '20', isAvailable: true },
+      { name: 'Dairy Milk Silk', price: '120', isAvailable: true },
+      { name: '5 Star', price: '25', isAvailable: true },
+      { name: 'Perk', price: '20', isAvailable: true },
+      { name: 'Snickers', price: '50', isAvailable: true },
+      { name: 'Milky Bar', price: '25', isAvailable: true },
+      { name: 'Kinder Joy', price: '60', isAvailable: true },
+      { name: 'Ferrero Rocher (3 pcs)', price: '180', isAvailable: true },
+    ],
+  },
+];
+
 interface Props {
   allowCustomOption: boolean;
   setAllowCustomOption: (val: boolean) => void;
   groups: EditableHamperGroup[];
   setGroups: React.Dispatch<React.SetStateAction<EditableHamperGroup[]>>;
   onLoadPreset: () => void;
+  onLoadChocolatePreset: () => void;
 }
 
 export function AdminHamperEditor({
@@ -60,6 +98,7 @@ export function AdminHamperEditor({
   groups,
   setGroups,
   onLoadPreset,
+  onLoadChocolatePreset,
 }: Props) {
   const updateGroup = (gIdx: number, patch: Partial<EditableHamperGroup>) => {
     setGroups((prev) => prev.map((g, i) => (i === gIdx ? { ...g, ...patch } : g)));
@@ -110,6 +149,12 @@ export function AdminHamperEditor({
       <TouchableOpacity style={styles.presetBtn} onPress={onLoadPreset}>
         <Ionicons name="gift-outline" size={15} color={COLORS.primaryDark} />
         <Text style={styles.presetText}>Load Default Girls &amp; Boys Checklist</Text>
+      </TouchableOpacity>
+      <TouchableOpacity style={styles.presetBtn} onPress={onLoadChocolatePreset}>
+        <Ionicons name="cafe-outline" size={15} color={COLORS.primaryDark} />
+        <Text style={styles.presetText}>
+          Load Default Chocolate Box (KitKat, Munch...)
+        </Text>
       </TouchableOpacity>
 
       <View style={styles.switchRow}>

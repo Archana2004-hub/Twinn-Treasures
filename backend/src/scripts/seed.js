@@ -89,18 +89,18 @@ const SAMPLE_PRODUCTS = [
     isAvailable: true,
   },
   {
-    name: ' Greeting  Cards',
+    name: 'Handmade Gift Cards',
     description:
-      'Artisan handmade greeting cards crafted with love for birthdays, anniversaries, and surprises. Select your card type to view instant rates.',
+      'Artisan handmade gift cards crafted with love. Pick Mini Gift Card, Only Text Gift Card, Custom Photo or Sticker + Text, or Photo + Sticker + Text — rate updates instantly.',
     price: 49,
     category: 'Cards',
     brand: 'Twinn Treasures',
-    packInfo: 'Custom Handmade Card Types',
+    packInfo: 'Gift Cards Only',
     isCustomizable: true,
     hasVariants: true,
     variants: [
-      { option: 'Mini Card', size: 'Standard', price: 49, stock: 50, isAvailable: true },
-      { option: 'Only Text Card', size: 'Standard', price: 89, stock: 40, isAvailable: true },
+      { option: 'Mini Gift Card', size: 'Standard', price: 49, stock: 50, isAvailable: true },
+      { option: 'Only Text Gift Card', size: 'Standard', price: 89, stock: 40, isAvailable: true },
       {
         option: 'Custom Photo or Sticker + Text',
         size: 'Standard',
@@ -115,13 +115,76 @@ const SAMPLE_PRODUCTS = [
         stock: 30,
         isAvailable: true,
       },
-      { option: 'Birthday Special Card', size: 'Folding', price: 149, stock: 30, isAvailable: true },
-      { option: 'Anniversary Love Card', size: 'Folding', price: 179, stock: 25, isAvailable: true },
-      { option: 'Explosion / Pop-Up Card', size: 'Deluxe', price: 299, stock: 15, isAvailable: true },
     ],
     imageUrl:
       'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80',
-    stock: 225,
+    stock: 155,
+    isAvailable: true,
+  },
+  {
+    name: 'Custom Chocolate Box',
+    description:
+      'Build your own chocolate gift box! Choose Classic Box or Heart Box, tick all the chocolates you want (KitKat, Munch, Dairy Milk Silk, Ferrero Rocher & more), or add custom requests.',
+    price: 60,
+    category: 'Chocolate Boxes',
+    brand: 'Twinn Treasures',
+    packInfo: 'Tick Your Favorite Chocolates',
+    isCustomizable: true,
+    hasVariants: false,
+    variants: [],
+    hamperConfig: {
+      enabled: true,
+      allowCustomOption: true,
+      groups: [
+        {
+          name: 'Classic Gift Box',
+          basePrice: 60,
+          customExtraPrice: 0,
+          isAvailable: true,
+          items: [
+            { name: 'KitKat', price: 30, isAvailable: true },
+            { name: 'Munch', price: 20, isAvailable: true },
+            { name: 'Dairy Milk Silk', price: 120, isAvailable: true },
+            { name: '5 Star', price: 25, isAvailable: true },
+            { name: 'Perk', price: 20, isAvailable: true },
+            { name: 'Snickers', price: 50, isAvailable: true },
+            { name: 'Milky Bar', price: 25, isAvailable: true },
+            { name: 'Kinder Joy', price: 60, isAvailable: true },
+            { name: 'Ferrero Rocher (3 pcs)', price: 180, isAvailable: true },
+          ],
+        },
+        {
+          name: 'Heart Luxury Box',
+          basePrice: 120,
+          customExtraPrice: 0,
+          isAvailable: true,
+          items: [
+            { name: 'KitKat', price: 30, isAvailable: true },
+            { name: 'Munch', price: 20, isAvailable: true },
+            { name: 'Dairy Milk Silk', price: 120, isAvailable: true },
+            { name: '5 Star', price: 25, isAvailable: true },
+            { name: 'Perk', price: 20, isAvailable: true },
+            { name: 'Snickers', price: 50, isAvailable: true },
+            { name: 'Milky Bar', price: 25, isAvailable: true },
+            { name: 'Kinder Joy', price: 60, isAvailable: true },
+            { name: 'Ferrero Rocher (3 pcs)', price: 180, isAvailable: true },
+          ],
+        },
+      ],
+    },
+    imageUrl:
+      'https://images.unsplash.com/photo-1549007994-cb92caebd54b?auto=format&fit=crop&w=800&q=80',
+    images: [
+      {
+        url: 'https://images.unsplash.com/photo-1549007994-cb92caebd54b?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'Classic Gift Box',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1481391319762-47dff72954d9?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'Heart Luxury Box',
+      },
+    ],
+    stock: 60,
     isAvailable: true,
   },
   {
@@ -243,17 +306,23 @@ async function runSeed() {
         existing.stock = Math.max(existing.stock || 0, sample.stock);
         await existing.save();
         console.log(`Upgraded hamper config on: ${existing.name}`);
-      } else if (sample.category === 'Cards' && existing.variants.length <= 4) {
-        const existingNames = new Set(
-          existing.variants.map((v) => String(v.option || '').trim().toLowerCase())
+      } else if (sample.category === 'Cards') {
+        const legacyNames = new Set([
+          'birthday special card',
+          'anniversary love card',
+          'explosion / pop-up card',
+        ]);
+        const hasLegacyExtras = existing.variants.some((v) =>
+          legacyNames.has(String(v.option || '').trim().toLowerCase())
         );
-        for (const v of sample.variants) {
-          if (!existingNames.has(v.option.toLowerCase())) {
-            existing.variants.push(v);
-          }
+        if (hasLegacyExtras || existing.name !== sample.name) {
+          existing.name = sample.name;
+          existing.packInfo = sample.packInfo;
+          existing.description = sample.description;
+          existing.variants = sample.variants;
+          await existing.save();
+          console.log(`Updated Cards to Gift Cards only on: ${existing.name}`);
         }
-        await existing.save();
-        console.log(`Upgraded Card Types on: ${existing.name}`);
       }
     }
   } else {

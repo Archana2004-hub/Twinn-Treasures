@@ -43,6 +43,7 @@ import {
 } from '../../components/AdminBouquetEditor';
 import {
   AdminHamperEditor,
+  DEFAULT_CHOCOLATE_BOX_GROUPS,
   DEFAULT_HAMPER_GROUPS,
   EditableHamperGroup,
 } from '../../components/AdminHamperEditor';
@@ -79,8 +80,8 @@ const PRESET_ROSE_BOUQUET: EditableVariantRow[] = [
 ];
 
 const PRESET_CARDS: EditableVariantRow[] = [
-  { option: 'Mini Card', size: 'Standard', price: '49', stock: '40', isAvailable: true },
-  { option: 'Only Text Card', size: 'Standard', price: '89', stock: '30', isAvailable: true },
+  { option: 'Mini Gift Card', size: 'Standard', price: '49', stock: '40', isAvailable: true },
+  { option: 'Only Text Gift Card', size: 'Standard', price: '89', stock: '30', isAvailable: true },
   {
     option: 'Custom Photo or Sticker + Text',
     size: 'Standard',
@@ -95,9 +96,6 @@ const PRESET_CARDS: EditableVariantRow[] = [
     stock: '20',
     isAvailable: true,
   },
-  { option: 'Birthday Special Card', size: 'Folding', price: '149', stock: '30', isAvailable: true },
-  { option: 'Anniversary Love Card', size: 'Folding', price: '179', stock: '25', isAvailable: true },
-  { option: 'Explosion / Pop-Up Card', size: 'Deluxe', price: '299', stock: '15', isAvailable: true },
 ];
 
 const PRESET_FRAMES: EditableVariantRow[] = [
@@ -846,7 +844,7 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
                 { key: 'single', label: 'Single Price' },
                 { key: 'variants', label: 'Cards / Frames' },
                 { key: 'bouquet', label: 'Bouquet Builder' },
-                { key: 'hamper', label: 'Hamper (Girls/Boys)' },
+                { key: 'hamper', label: 'Checklist / Choc / Hamper' },
               ] as const
             ).map((mode) => {
               const active = pricingMode === mode.key;
@@ -935,6 +933,9 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
                 groups={hamperGroups}
                 setGroups={setHamperGroups}
                 onLoadPreset={() => setHamperGroups(DEFAULT_HAMPER_GROUPS)}
+                onLoadChocolatePreset={() =>
+                  setHamperGroups(DEFAULT_CHOCOLATE_BOX_GROUPS)
+                }
               />
             </View>
           ) : null}
@@ -951,7 +952,7 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
                   style={styles.presetBtn}
                   onPress={() => setVariants(PRESET_CARDS)}
                 >
-                  <Text style={styles.presetText}>Cards (7 Types &amp; Rates)</Text>
+                  <Text style={styles.presetText}>Gift Cards (4 Types)</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.presetBtn}

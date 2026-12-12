@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.twinntreasures.app",
-      "versionCode": 4,
+      "versionCode": 5,
       "icon": "./assets/icon.png",
       "adaptiveIcon": {
         "backgroundColor": "#FFF8F7",

@@ -1,18 +1,18 @@
 export const COLORS = {
-  primary: '#C85A6E',       // Satin Rose
-  primaryDark: '#5A2D14',   // Warm Espresso (matches Twinn Treasures splash & logo)
-  primaryLight: '#FDECEF',  // Soft Petal Blush
-  blushBg: '#F9E3E0',       // Header Blush
-  accentGold: '#C9A063',    // Champagne Gold
-  accentGoldBg: '#FDF3E1',
-  roseAccent: '#E8A7B3',
-  background: '#FFF9F4',    // Warm Parchment Ivory
+  primary: '#C83E6B',       // Rich Satin Berry Rose
+  primaryDark: '#5B1D34',   // Deep Velvet Plum Espresso
+  primaryLight: '#FBD8E4',  // Vibrant Petal Blush
+  blushBg: '#F8C8D8',       // Rich Boutique Header Pink
+  accentGold: '#D1982E',    // Lustrous Champagne Gold
+  accentGoldBg: '#FDEFC7',
+  roseAccent: '#EC8CA6',
+  background: '#FFF1F5',    // Soft Rose-Tinted Canvas
   surface: '#FFFFFF',
-  inputBg: '#FCF5F2',
-  border: '#F2E0D9',
-  text: '#3F1F10',
-  textSecondary: '#7B5445',
-  textMuted: '#AC8B7E',
+  inputBg: '#FDF0F4',
+  border: '#F2C6D4',
+  text: '#3B1522',
+  textSecondary: '#784356',
+  textMuted: '#AA7A8B',
   success: '#15803D',
   successBg: '#DCFCE7',
   warning: '#B45309',
@@ -26,9 +26,9 @@ export const COLORS = {
 };
 
 export const CARD_SHADOW = {
-  shadowColor: '#8B4A32',
+  shadowColor: '#B33B66',
   shadowOffset: { width: 0, height: 6 },
-  shadowOpacity: 0.08,
+  shadowOpacity: 0.12,
   shadowRadius: 14,
   elevation: 4,
 };

@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
-  Image,
   ScrollView,
   TouchableOpacity,
   TextInput,
@@ -10,7 +9,6 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { apiClient } from '../../services/apiClient';
@@ -423,7 +421,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['bottom']}>
+    <View style={styles.safe}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <ProductImageSlider
           mainImageUrl={product.imageUrl}
@@ -739,7 +737,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
           )}
         </TouchableOpacity>
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -750,17 +748,6 @@ const styles = StyleSheet.create({
   },
   scroll: {
     paddingBottom: 24,
-  },
-  heroWrap: {
-    borderBottomLeftRadius: 30,
-    borderBottomRightRadius: 30,
-    overflow: 'hidden',
-    backgroundColor: COLORS.inputBg,
-    ...CARD_SHADOW,
-  },
-  heroImage: {
-    width: '100%',
-    height: 280,
   },
   content: {
     padding: 18,
@@ -1008,11 +995,17 @@ const styles = StyleSheet.create({
   bottomBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
+    gap: 10,
+    marginHorizontal: 14,
+    marginTop: 6,
+    marginBottom: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     backgroundColor: COLORS.surface,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...CARD_SHADOW,
   },
   stepper: {
     flexDirection: 'row',
