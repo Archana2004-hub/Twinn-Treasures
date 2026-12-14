@@ -72,19 +72,32 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     );
   }, [isBouquet, product.bouquetConfig]);
 
-  const defaultBouquetColor = useMemo(() => {
-    if (!isBouquet || !product.bouquetConfig?.colors?.length) return '';
-    const firstAvail = product.bouquetConfig.colors.find((c) => c.isAvailable !== false);
-    return firstAvail?.name || product.bouquetConfig.colors[0].name;
-  }, [isBouquet, product.bouquetConfig]);
+  const initialColorQuantities = useMemo(() => {
+    const map: Record<string, number> = {};
+    if (!isBouquet || !product.bouquetConfig?.colors?.length) return map;
+    for (const c of product.bouquetConfig.colors) {
+      map[c.name] = 0;
+    }
+    const firstAvail =
+      product.bouquetConfig.colors.find((c) => c.isAvailable !== false) ||
+      product.bouquetConfig.colors[0];
+    if (firstAvail) {
+      map[firstAvail.name] = Math.max(1, defaultBouquetType?.minRoses || 1);
+    }
+    return map;
+  }, [isBouquet, product.bouquetConfig, defaultBouquetType]);
 
   const [bouquetType, setBouquetType] = useState<string>(defaultBouquetType?.name || 'Natural');
   const [bouquetStyle, setBouquetStyle] = useState<BouquetStyle>('Add Rose');
-  const [roseColor, setRoseColor] = useState<string>(defaultBouquetColor);
-  const [roseCount, setRoseCount] = useState<number>(defaultBouquetType?.minRoses || 1);
+  const [colorQuantities, setColorQuantities] = useState<Record<string, number>>(
+    initialColorQuantities
+  );
+  const [fallbackRoseCount, setFallbackRoseCount] = useState<number>(
+    defaultBouquetType?.minRoses || 1
+  );
   const [bouquetAddons, setBouquetAddons] = useState<string[]>([]);
 
-  // Hamper builder state
+  // Hamper / Chocolate Box builder state
   const defaultHamperGroup = useMemo(() => {
     if (!isHamper || !product.hamperConfig) return null;
     return (
@@ -95,7 +108,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   }, [isHamper, product.hamperConfig]);
 
   const [hamperGroup, setHamperGroup] = useState<string>(defaultHamperGroup?.name || 'Girls');
-  const [hamperItems, setHamperItems] = useState<string[]>([]);
+  const [hamperItemQuantities, setHamperItemQuantities] = useState<Record<string, number>>({});
   const [hamperCustomized, setHamperCustomized] = useState<boolean>(false);
   const [lastSelectedTag, setLastSelectedTag] = useState<string>('');
 
@@ -189,9 +202,19 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     );
   }, [isHamper, product.hamperConfig, hamperGroup]);
 
+  const bouquetHasColors = Boolean(isBouquet && product.bouquetConfig?.colors?.length);
+  const effectiveRoseCount = useMemo(() => {
+    if (!isBouquet) return 0;
+    if (!bouquetHasColors) return fallbackRoseCount;
+    return Object.values(colorQuantities).reduce(
+      (sum, n) => sum + Math.max(0, Number(n) || 0),
+      0
+    );
+  }, [isBouquet, bouquetHasColors, fallbackRoseCount, colorQuantities]);
+
   const bouquetPrice = useMemo(() => {
     if (!isBouquet || !activeBouquetTypeObj) return 0;
-    const roseCost = roseCount * Number(activeBouquetTypeObj.perRosePrice || 0);
+    const roseCost = effectiveRoseCount * Number(activeBouquetTypeObj.perRosePrice || 0);
     if (bouquetStyle === 'Add Rose') return roseCost;
     if (bouquetStyle === 'Rose with Photo') {
       return roseCost + Number(activeBouquetTypeObj.photoExtraPrice || 0);
@@ -203,19 +226,29 @@ export function ProductDetailScreen({ route, navigation }: Props) {
       .filter((it) => it.isAvailable !== false && bouquetAddons.includes(it.name))
       .reduce((sum, it) => sum + Number(it.price || 0), 0);
     return Number(activeBouquetTypeObj.customBasePrice || 0) + roseCost + addonsSum;
-  }, [isBouquet, activeBouquetTypeObj, roseCount, bouquetStyle, product.bouquetConfig, bouquetAddons]);
+  }, [
+    isBouquet,
+    activeBouquetTypeObj,
+    effectiveRoseCount,
+    bouquetStyle,
+    product.bouquetConfig,
+    bouquetAddons,
+  ]);
 
   const hamperPrice = useMemo(() => {
     if (!isHamper || !activeHamperGroupObj) return 0;
     const itemsSum = (activeHamperGroupObj.items || [])
-      .filter((it) => it.isAvailable !== false && hamperItems.includes(it.name))
-      .reduce((sum, it) => sum + Number(it.price || 0), 0);
+      .filter((it) => it.isAvailable !== false && (hamperItemQuantities[it.name] || 0) > 0)
+      .reduce(
+        (sum, it) => sum + Number(it.price || 0) * (hamperItemQuantities[it.name] || 0),
+        0
+      );
     return (
       Number(activeHamperGroupObj.basePrice || 0) +
       itemsSum +
       (hamperCustomized ? Number(activeHamperGroupObj.customExtraPrice || 0) : 0)
     );
-  }, [isHamper, activeHamperGroupObj, hamperItems, hamperCustomized]);
+  }, [isHamper, activeHamperGroupObj, hamperItemQuantities, hamperCustomized]);
 
   const activePrice = isBouquet
     ? bouquetPrice
@@ -244,19 +277,30 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     setLastSelectedTag(typeObj.name);
     const minAllowed = bouquetStyle === 'Customized' ? 0 : Math.max(1, typeObj.minRoses || 1);
     const maxAllowed = Math.max(minAllowed || 1, typeObj.maxRoses || 50);
-    setRoseCount((prev) => Math.min(maxAllowed, Math.max(minAllowed, prev)));
+    setFallbackRoseCount((prev) => Math.min(maxAllowed, Math.max(minAllowed, prev)));
   };
 
   const handleSelectBouquetStyle = (style: BouquetStyle) => {
     setBouquetStyle(style);
     setLastSelectedTag(style);
     const minAllowed = style === 'Customized' ? 0 : Math.max(1, activeBouquetTypeObj?.minRoses || 1);
-    setRoseCount((prev) => Math.max(minAllowed, prev));
+    setFallbackRoseCount((prev) => Math.max(minAllowed, prev));
+    if (style !== 'Customized' && bouquetHasColors && effectiveRoseCount === 0) {
+      const firstAvail =
+        product.bouquetConfig?.colors?.find((c) => c.isAvailable !== false) ||
+        product.bouquetConfig?.colors?.[0];
+      if (firstAvail) {
+        setColorQuantities((prev) => ({ ...prev, [firstAvail.name]: minAllowed || 1 }));
+      }
+    }
   };
 
-  const handleSelectRoseColor = (color: string) => {
-    setRoseColor(color);
-    setLastSelectedTag(color);
+  const handleChangeColorQty = (colorName: string, nextQty: number) => {
+    const safeQty = Math.max(0, nextQty);
+    setColorQuantities((prev) => ({ ...prev, [colorName]: safeQty }));
+    if (safeQty > 0) {
+      setLastSelectedTag(colorName);
+    }
   };
 
   const handleToggleBouquetAddon = (addonName: string) => {
@@ -269,14 +313,15 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const handleSelectHamperGroup = (groupObj: HamperGroupConfig) => {
     setHamperGroup(groupObj.name);
     setLastSelectedTag(groupObj.name);
-    setHamperItems([]);
+    setHamperItemQuantities({});
   };
 
-  const handleToggleHamperItem = (itemName: string) => {
-    setLastSelectedTag(itemName);
-    setHamperItems((prev) =>
-      prev.includes(itemName) ? prev.filter((n) => n !== itemName) : [...prev, itemName]
-    );
+  const handleChangeHamperItemQty = (itemName: string, nextQty: number) => {
+    const safeQty = Math.max(0, Math.min(50, nextQty));
+    setHamperItemQuantities((prev) => ({ ...prev, [itemName]: safeQty }));
+    if (safeQty > 0) {
+      setLastSelectedTag(itemName);
+    }
   };
 
   const isOptionAvailable = (opt: string): boolean => {
@@ -311,9 +356,22 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     setQuantity(1);
   };
 
+  const activeRoseColors = useMemo(
+    () =>
+      Object.entries(colorQuantities)
+        .filter(([, q]) => q > 0)
+        .map(([name, qty]) => ({ name, quantity: qty })),
+    [colorQuantities]
+  );
+
   const sliderSelectedTags = useMemo(() => {
     if (isBouquet) {
-      return [lastSelectedTag, roseColor, bouquetStyle, bouquetType].filter(Boolean);
+      return [
+        lastSelectedTag,
+        activeRoseColors[0]?.name || '',
+        bouquetStyle,
+        bouquetType,
+      ].filter(Boolean);
     }
     if (isHamper) {
       return [lastSelectedTag, hamperGroup].filter(Boolean);
@@ -323,7 +381,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     isBouquet,
     isHamper,
     lastSelectedTag,
-    roseColor,
+    activeRoseColors,
     bouquetStyle,
     bouquetType,
     hamperGroup,
@@ -350,10 +408,26 @@ export function ProductDetailScreen({ route, navigation }: Props) {
 
   const handleAdd = async () => {
     if (outOfStock) return;
-    if (isHamper && hamperItems.length === 0 && !hamperCustomized) {
+    if (
+      isBouquet &&
+      bouquetStyle !== 'Customized' &&
+      effectiveRoseCount < Math.max(1, activeBouquetTypeObj?.minRoses || 1)
+    ) {
+      Alert.alert(
+        'Select Roses',
+        `Please add at least ${activeBouquetTypeObj?.minRoses || 1} rose(s).`
+      );
+      return;
+    }
+
+    const selectedHamperEntries = Object.entries(hamperItemQuantities)
+      .filter(([, q]) => q > 0)
+      .map(([name, quantity]) => ({ name, price: 0, quantity }));
+
+    if (isHamper && selectedHamperEntries.length === 0 && !hamperCustomized) {
       Alert.alert(
         'Select Items',
-        'Please tick at least one hamper item or enable the Customized option.'
+        'Please tick at least one item or enable the Customized option.'
       );
       return;
     }
@@ -364,11 +438,12 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         mode: 'bouquet',
         bouquetType,
         bouquetStyle,
-        roseColor,
-        roseCount,
+        roseColor: activeRoseColors.map((c) => `${c.quantity} ${c.name}`).join(', '),
+        roseCount: effectiveRoseCount,
+        colorQuantities: activeRoseColors,
         selectedAddons:
           bouquetStyle === 'Customized'
-            ? bouquetAddons.map((name) => ({ name, price: 0 }))
+            ? bouquetAddons.map((name) => ({ name, price: 0, quantity: 1 }))
             : [],
       };
     } else if (isHamper) {
@@ -376,7 +451,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         mode: 'hamper',
         hamperGroup,
         isCustomized: hamperCustomized,
-        selectedAddons: hamperItems.map((name) => ({ name, price: 0 })),
+        selectedAddons: selectedHamperEntries,
       };
     }
 
@@ -392,10 +467,11 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         quantity,
       });
 
+      const totalHamperCount = selectedHamperEntries.reduce((s, e) => s + e.quantity, 0);
       const variantLabel = isBouquet
-        ? `${bouquetType} • ${bouquetStyle} (${roseCount} roses)`
+        ? `${bouquetType} • ${bouquetStyle} (${effectiveRoseCount} roses)`
         : isHamper
-        ? `${hamperGroup} Hamper (${hamperItems.length} items${hamperCustomized ? ' + Custom' : ''})`
+        ? `${hamperGroup} (${totalHamperCount} items${hamperCustomized ? ' + Custom' : ''})`
         : [
             selectedVariant?.option,
             selectedVariant?.size && selectedVariant.size !== 'Standard'
@@ -476,10 +552,10 @@ export function ProductDetailScreen({ route, navigation }: Props) {
               onSelectType={handleSelectBouquetType}
               bouquetStyle={bouquetStyle}
               onSelectStyle={handleSelectBouquetStyle}
-              roseColor={roseColor}
-              onSelectColor={handleSelectRoseColor}
-              roseCount={roseCount}
-              onChangeRoseCount={setRoseCount}
+              colorQuantities={colorQuantities}
+              onChangeColorQty={handleChangeColorQty}
+              fallbackRoseCount={fallbackRoseCount}
+              onChangeFallbackRoseCount={setFallbackRoseCount}
               selectedAddons={bouquetAddons}
               onToggleAddon={handleToggleBouquetAddon}
             />
@@ -490,8 +566,8 @@ export function ProductDetailScreen({ route, navigation }: Props) {
               config={product.hamperConfig}
               hamperGroup={hamperGroup}
               onSelectGroup={handleSelectHamperGroup}
-              selectedItems={hamperItems}
-              onToggleItem={handleToggleHamperItem}
+              itemQuantities={hamperItemQuantities}
+              onChangeItemQty={handleChangeHamperItemQty}
               isCustomized={hamperCustomized}
               onToggleCustomized={() => setHamperCustomized((v) => !v)}
             />

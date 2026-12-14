@@ -4,6 +4,15 @@ const builderAddonSchema = new mongoose.Schema(
   {
     name: { type: String, trim: true, required: true },
     price: { type: Number, min: 0, default: 0 },
+    quantity: { type: Number, min: 1, default: 1 },
+  },
+  { _id: false }
+);
+
+const builderColorQtySchema = new mongoose.Schema(
+  {
+    name: { type: String, trim: true, required: true },
+    quantity: { type: Number, min: 0, default: 0 },
   },
   { _id: false }
 );
@@ -15,6 +24,7 @@ const builderConfigSchema = new mongoose.Schema(
     bouquetStyle: { type: String, trim: true, default: '' },
     roseColor: { type: String, trim: true, default: '' },
     roseCount: { type: Number, min: 0, default: 0 },
+    colorQuantities: { type: [builderColorQtySchema], default: [] },
     hamperGroup: { type: String, trim: true, default: '' },
     isCustomized: { type: Boolean, default: false },
     selectedAddons: { type: [builderAddonSchema], default: [] },

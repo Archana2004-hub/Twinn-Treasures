@@ -8,8 +8,8 @@ interface Props {
   config: HamperConfig;
   hamperGroup: string;
   onSelectGroup: (group: HamperGroupConfig) => void;
-  selectedItems: string[];
-  onToggleItem: (name: string) => void;
+  itemQuantities: Record<string, number>;
+  onChangeItemQty: (name: string, nextQty: number) => void;
   isCustomized: boolean;
   onToggleCustomized: () => void;
 }
@@ -18,8 +18,8 @@ export function HamperBuilderSection({
   config,
   hamperGroup,
   onSelectGroup,
-  selectedItems,
-  onToggleItem,
+  itemQuantities,
+  onChangeItemQty,
   isCustomized,
   onToggleCustomized,
 }: Props) {
@@ -27,6 +27,10 @@ export function HamperBuilderSection({
     config.groups.find((g) => g.name === hamperGroup) || config.groups[0];
   const isGirlsBoys = config.groups.some((g) =>
     ['girls', 'boys'].includes(g.name.trim().toLowerCase())
+  );
+  const totalSelectedCount = Object.values(itemQuantities).reduce(
+    (s, q) => s + Math.max(0, Number(q) || 0),
+    0
   );
 
   return (
@@ -75,16 +79,14 @@ export function HamperBuilderSection({
         </View>
       </View>
 
-      {/* Step 2: Tick-box checklist of items inside Girls / Boys */}
+      {/* Step 2: Tick-box checklist + per-item quantity steppers */}
       {activeGroup ? (
         <View style={styles.card}>
           <View style={styles.listHeader}>
             <Text style={styles.label}>
-              2. Select Items ({activeGroup.name})
+              2. Tick Items &amp; Count ({activeGroup.name})
             </Text>
-            <Text style={styles.countBadge}>
-              {selectedItems.length} ticked
-            </Text>
+            <Text style={styles.countBadge}>{totalSelectedCount} total</Text>
           </View>
 
           {activeGroup.items.length === 0 ? (
@@ -94,29 +96,59 @@ export function HamperBuilderSection({
           ) : (
             activeGroup.items.map((item) => {
               const avail = item.isAvailable !== false;
-              const checked = selectedItems.includes(item.name);
+              const qty = Math.max(0, itemQuantities[item.name] || 0);
+              const checked = qty > 0;
               return (
                 <TouchableOpacity
                   key={item.name}
                   disabled={!avail}
+                  activeOpacity={0.85}
                   style={[
                     styles.checkRow,
                     checked && styles.checkRowActive,
                     !avail && styles.disabledCard,
                   ]}
-                  onPress={() => onToggleItem(item.name)}
+                  onPress={() => onChangeItemQty(item.name, checked ? 0 : 1)}
                 >
                   <Ionicons
                     name={checked ? 'checkbox' : 'square-outline'}
                     size={22}
                     color={checked ? COLORS.primary : COLORS.textMuted}
                   />
-                  <Text style={[styles.checkLabel, !avail && styles.strikeText]}>
-                    {item.name}
-                  </Text>
-                  <Text style={styles.checkPrice}>
-                    {avail ? `+₹${item.price}` : 'Off'}
-                  </Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.checkLabel, !avail && styles.strikeText]}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.checkSub}>
+                      {avail
+                        ? checked
+                          ? `${qty} × ₹${item.price} = ₹${qty * item.price}`
+                          : `₹${item.price} each`
+                        : 'Unavailable'}
+                    </Text>
+                  </View>
+
+                  {avail ? (
+                    checked ? (
+                      <View style={styles.stepper}>
+                        <TouchableOpacity
+                          style={styles.stepBtn}
+                          onPress={() => onChangeItemQty(item.name, qty - 1)}
+                        >
+                          <Ionicons name="remove" size={15} color={COLORS.primaryDark} />
+                        </TouchableOpacity>
+                        <Text style={styles.qtyVal}>{qty}</Text>
+                        <TouchableOpacity
+                          style={styles.stepBtn}
+                          onPress={() => onChangeItemQty(item.name, Math.min(50, qty + 1))}
+                        >
+                          <Ionicons name="add" size={15} color={COLORS.primaryDark} />
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
+                      <Text style={styles.checkPrice}>+₹{item.price}</Text>
+                    )
+                  ) : null}
                 </TouchableOpacity>
               );
             })
@@ -238,14 +270,38 @@ const styles = StyleSheet.create({
     borderColor: COLORS.primary,
   },
   checkLabel: {
-    flex: 1,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
     color: COLORS.text,
+  },
+  checkSub: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.textSecondary,
+    marginTop: 1,
   },
   checkPrice: {
     fontSize: 13,
     fontWeight: '800',
+    color: COLORS.primaryDark,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+    borderRadius: 999,
+    backgroundColor: COLORS.surface,
+  },
+  stepBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  qtyVal: {
+    minWidth: 22,
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '900',
     color: COLORS.primaryDark,
   },
   customRow: {

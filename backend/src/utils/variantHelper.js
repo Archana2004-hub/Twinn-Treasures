@@ -235,20 +235,30 @@ function dedupeSelectedAddons(rawAddons, catalogItems) {
       byName.set(String(item.name || '').trim().toLowerCase(), item);
     }
   }
-  const seen = new Set();
-  const verified = [];
+  const byKey = new Map();
   for (const entry of rawAddons) {
     const rawName = typeof entry === 'string' ? entry : entry?.name;
     const key = String(rawName || '').trim().toLowerCase();
-    if (!key || seen.has(key)) continue;
+    if (!key) continue;
     const match = byName.get(key);
     if (!match) {
       return { error: `Selected custom item "${rawName}" is not available.` };
     }
-    seen.add(key);
-    verified.push({ name: match.name, price: Number(match.price || 0) });
+    const rawQty =
+      typeof entry === 'object' && entry !== null && entry.quantity !== undefined
+        ? parseInt(entry.quantity, 10)
+        : 1;
+    if (Number.isNaN(rawQty) || rawQty < 1 || rawQty > 50) {
+      return { error: `Quantity for "${match.name}" must be between 1 and 50.` };
+    }
+    const prev = byKey.get(key);
+    byKey.set(key, {
+      name: match.name,
+      price: Number(match.price || 0),
+      quantity: Math.min(50, (prev ? prev.quantity : 0) + rawQty),
+    });
   }
-  return verified;
+  return Array.from(byKey.values());
 }
 
 function resolveProductSelection(
@@ -274,9 +284,45 @@ function resolveProductSelection(
       return { error: 'Please choose a valid bouquet option (Add Rose, Rose with Photo, Rose with Chocolate, or Customized).' };
     }
 
+    const minRoses = Math.max(1, Number(typeObj.minRoses || 1));
+    const maxRoses = Math.max(minRoses, Number(typeObj.maxRoses || 50));
+
     let colorName = '';
+    let verifiedColorQuantities = [];
+    let rawCount =
+      cfg.roseCount !== undefined && cfg.roseCount !== null
+        ? parseInt(cfg.roseCount, 10)
+        : minRoses;
+
     const colors = product.bouquetConfig.colors || [];
-    if (colors.length > 0) {
+    const reqColorQtys = Array.isArray(cfg.colorQuantities)
+      ? cfg.colorQuantities.filter((c) => Number(c?.quantity || 0) > 0)
+      : [];
+
+    if (reqColorQtys.length > 0 && colors.length > 0) {
+      const colorMap = new Map(
+        colors.map((c) => [String(c.name || '').trim().toLowerCase(), c])
+      );
+      const mergedColors = new Map();
+      for (const entry of reqColorQtys) {
+        const cKey = String(entry.name || '').trim().toLowerCase();
+        const matched = colorMap.get(cKey);
+        if (!matched || matched.isAvailable === false) {
+          return { error: `Selected color "${entry.name}" is currently unavailable.` };
+        }
+        const qty = parseInt(entry.quantity, 10);
+        if (Number.isNaN(qty) || qty < 1 || qty > maxRoses) {
+          return { error: `Rose count for ${matched.name} must be between 1 and ${maxRoses}.` };
+        }
+        mergedColors.set(cKey, {
+          name: matched.name,
+          quantity: (mergedColors.get(cKey)?.quantity || 0) + qty,
+        });
+      }
+      verifiedColorQuantities = Array.from(mergedColors.values());
+      rawCount = verifiedColorQuantities.reduce((s, c) => s + c.quantity, 0);
+      colorName = verifiedColorQuantities.map((c) => `${c.quantity} ${c.name}`).join(', ');
+    } else if (colors.length > 0) {
       const availColors = colors.filter((c) => c.isAvailable !== false);
       if (availColors.length === 0) {
         return { error: 'No rose colors are currently available.' };
@@ -294,12 +340,6 @@ function resolveProductSelection(
       }
     }
 
-    const minRoses = Math.max(1, Number(typeObj.minRoses || 1));
-    const maxRoses = Math.max(minRoses, Number(typeObj.maxRoses || 50));
-    const rawCount =
-      cfg.roseCount !== undefined && cfg.roseCount !== null
-        ? parseInt(cfg.roseCount, 10)
-        : minRoses;
     if (Number.isNaN(rawCount)) {
       return { error: 'Please enter a valid rose count.' };
     }
@@ -313,17 +353,20 @@ function resolveProductSelection(
 
     if (canonicalStyle === 'Customized') {
       if (rawCount < 0 || rawCount > maxRoses) {
-        return { error: `Rose count must be between 0 and ${maxRoses}.` };
+        return { error: `Total rose count must be between 0 and ${maxRoses}.` };
       }
       if (rawCount === 0 && verifiedAddons.length === 0 && Number(typeObj.customBasePrice || 0) <= 0) {
         return { error: 'Please select at least 1 rose or a custom add-on item.' };
       }
     } else if (rawCount < minRoses || rawCount > maxRoses) {
-      return { error: `Please choose between ${minRoses} and ${maxRoses} roses.` };
+      return { error: `Total rose count must be between ${minRoses} and ${maxRoses} roses.` };
     }
 
     const roseTotal = rawCount * Number(typeObj.perRosePrice || 0);
-    const addonsTotal = verifiedAddons.reduce((s, a) => s + Number(a.price || 0), 0);
+    const addonsTotal = verifiedAddons.reduce(
+      (s, a) => s + Number(a.price || 0) * Number(a.quantity || 1),
+      0
+    );
     let unitPrice = roseTotal;
     if (canonicalStyle === 'Rose with Photo') {
       unitPrice = roseTotal + Number(typeObj.photoExtraPrice || 0);
@@ -334,7 +377,9 @@ function resolveProductSelection(
     }
 
     const summaryOption = [typeObj.name, colorName].filter(Boolean).join(' • ');
-    const addonNames = verifiedAddons.map((a) => a.name).join(', ');
+    const addonNames = verifiedAddons
+      .map((a) => (a.quantity > 1 ? `${a.quantity}x ${a.name}` : a.name))
+      .join(', ');
     const roseText = `${rawCount} ${rawCount === 1 ? 'Rose' : 'Roses'}`;
     const summarySize =
       canonicalStyle === 'Customized'
@@ -353,6 +398,7 @@ function resolveProductSelection(
         bouquetStyle: canonicalStyle,
         roseColor: colorName,
         roseCount: rawCount,
+        colorQuantities: verifiedColorQuantities,
         hamperGroup: '',
         isCustomized: canonicalStyle === 'Customized',
         selectedAddons: verifiedAddons,
@@ -368,10 +414,10 @@ function resolveProductSelection(
       (g) => String(g.name || '').trim().toLowerCase() === groupNorm
     );
     if (!groupObj) {
-      return { error: 'Please select a hamper category (Girls or Boys).' };
+      return { error: 'Please select a hamper / box option.' };
     }
     if (groupObj.isAvailable === false) {
-      return { error: `${groupObj.name} hamper is currently unavailable.` };
+      return { error: `${groupObj.name} is currently unavailable.` };
     }
 
     const addonsRes = dedupeSelectedAddons(cfg.selectedAddons || [], groupObj.items || []);
@@ -381,19 +427,27 @@ function resolveProductSelection(
       cfg.isCustomized && product.hamperConfig.allowCustomOption !== false
     );
     if (addonsRes.length === 0 && !isCustomized) {
-      return { error: 'Please tick at least one item or choose Customized for this hamper.' };
+      return { error: 'Please tick at least one item or choose Customized.' };
     }
 
-    const addonsTotal = addonsRes.reduce((s, a) => s + Number(a.price || 0), 0);
+    const addonsTotal = addonsRes.reduce(
+      (s, a) => s + Number(a.price || 0) * Number(a.quantity || 1),
+      0
+    );
     const unitPrice =
       Number(groupObj.basePrice || 0) +
       addonsTotal +
       (isCustomized ? Number(groupObj.customExtraPrice || 0) : 0);
 
-    const summaryOption = `${groupObj.name} Hamper${isCustomized ? ' • Customized' : ''}`;
+    const groupTitle = ['girls', 'boys'].includes(groupObj.name.trim().toLowerCase())
+      ? `${groupObj.name} Hamper`
+      : groupObj.name;
+    const summaryOption = `${groupTitle}${isCustomized ? ' • Customized' : ''}`;
     const summarySize =
       addonsRes.length > 0
-        ? addonsRes.map((a) => a.name).join(', ')
+        ? addonsRes
+            .map((a) => (a.quantity > 1 ? `${a.quantity}x ${a.name}` : a.name))
+            .join(', ')
         : 'Customized Selection';
 
     return {
@@ -408,6 +462,7 @@ function resolveProductSelection(
         bouquetStyle: '',
         roseColor: '',
         roseCount: 0,
+        colorQuantities: [],
         hamperGroup: groupObj.name,
         isCustomized,
         selectedAddons: addonsRes,
@@ -427,7 +482,11 @@ function buildSelectionKey(productId, variantId, customNote, builderConfig) {
     return `${productId}|${varStr}|${noteNorm}`;
   }
   const addonKey = (builderConfig.selectedAddons || [])
-    .map((a) => String(a.name || '').trim().toLowerCase())
+    .map((a) => `${String(a.name || '').trim().toLowerCase()}:${Number(a.quantity || 1)}`)
+    .sort()
+    .join(',');
+  const colorKey = (builderConfig.colorQuantities || [])
+    .map((c) => `${String(c.name || '').trim().toLowerCase()}:${Number(c.quantity || 0)}`)
     .sort()
     .join(',');
   return [
@@ -435,7 +494,7 @@ function buildSelectionKey(productId, variantId, customNote, builderConfig) {
     builderConfig.mode,
     builderConfig.bouquetType || '',
     builderConfig.bouquetStyle || '',
-    builderConfig.roseColor || '',
+    colorKey || builderConfig.roseColor || '',
     String(builderConfig.roseCount || 0),
     builderConfig.hamperGroup || '',
     builderConfig.isCustomized ? '1' : '0',

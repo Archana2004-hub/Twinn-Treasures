@@ -78,6 +78,7 @@ export interface HamperConfig {
 export interface BuilderAddonSnapshot {
   name: string;
   price: number;
+  quantity?: number;
 }
 
 export interface BuilderConfigSelection {
@@ -86,6 +87,7 @@ export interface BuilderConfigSelection {
   bouquetStyle?: string;
   roseColor?: string;
   roseCount?: number;
+  colorQuantities?: { name: string; quantity: number }[];
   hamperGroup?: string;
   isCustomized?: boolean;
   selectedAddons?: BuilderAddonSnapshot[];

@@ -29,6 +29,7 @@ export function ProductImageSlider({
 }: Props) {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [slideWidth, setSlideWidth] = useState(SCREEN_WIDTH);
   const isDraggingRef = useRef(false);
 
   const slides: ProductGalleryImage[] = useMemo(() => {
@@ -56,7 +57,7 @@ export function ProductImageSlider({
     const safeIdx = Math.max(0, Math.min(slides.length - 1, index));
     setActiveIndex(safeIdx);
     scrollRef.current?.scrollTo({
-      x: safeIdx * SCREEN_WIDTH,
+      x: safeIdx * slideWidth,
       animated: true,
     });
   };
@@ -92,18 +93,18 @@ export function ProductImageSlider({
       setActiveIndex((prev) => {
         const next = (prev + 1) % slides.length;
         scrollRef.current?.scrollTo({
-          x: next * SCREEN_WIDTH,
+          x: next * slideWidth,
           animated: true,
         });
         return next;
       });
     }, 3200);
     return () => clearInterval(timer);
-  }, [slides.length]);
+  }, [slides.length, slideWidth]);
 
   const onMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     isDraggingRef.current = false;
-    const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+    const idx = Math.round(e.nativeEvent.contentOffset.x / (slideWidth || SCREEN_WIDTH));
     if (!Number.isNaN(idx)) {
       setActiveIndex(Math.max(0, Math.min(slides.length - 1, idx)));
     }
@@ -112,7 +113,15 @@ export function ProductImageSlider({
   if (slides.length === 0) return null;
 
   return (
-    <View style={styles.heroWrap}>
+    <View
+      style={styles.heroWrap}
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        if (w > 0 && Math.abs(w - slideWidth) > 1) {
+          setSlideWidth(w);
+        }
+      }}
+    >
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -130,7 +139,10 @@ export function ProductImageSlider({
         scrollEventThrottle={16}
       >
         {slides.map((slide, idx) => (
-          <View key={`${slide.url}-${idx}`} style={styles.slideItem}>
+          <View
+            key={`${slide.url}-${idx}`}
+            style={[styles.slideItem, { width: slideWidth }]}
+          >
             <Image source={{ uri: slide.url }} style={styles.heroImage} />
             {slide.optionTag ? (
               <View style={styles.tagBadge}>

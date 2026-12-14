@@ -85,6 +85,24 @@ const SAMPLE_PRODUCTS = [
     },
     imageUrl:
       'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?auto=format&fit=crop&w=800&q=80',
+    images: [
+      {
+        url: 'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'Red Rose',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1561181286-d3fee7d55364?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'White Rose',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'Yellow Rose',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1526047932273-341f2a7631f9?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'Pink Rose',
+      },
+    ],
     stock: 100,
     isAvailable: true,
   },
@@ -118,6 +136,20 @@ const SAMPLE_PRODUCTS = [
     ],
     imageUrl:
       'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80',
+    images: [
+      {
+        url: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'Mini Gift Card',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1513885535751-8b9238bd345a?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'Custom Photo or Sticker + Text',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'Photo + Sticker + Text',
+      },
+    ],
     stock: 155,
     isAvailable: true,
   },
@@ -208,6 +240,20 @@ const SAMPLE_PRODUCTS = [
     ],
     imageUrl:
       'https://images.unsplash.com/photo-1582582494705-f8ce0b0c24f0?auto=format&fit=crop&w=800&q=80',
+    images: [
+      {
+        url: 'https://images.unsplash.com/photo-1582582494705-f8ce0b0c24f0?auto=format&fit=crop&w=800&q=80',
+        optionTag: '6x8',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?auto=format&fit=crop&w=800&q=80',
+        optionTag: '12x18',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1534349762230-e0cadf78f5da?auto=format&fit=crop&w=800&q=80',
+        optionTag: '16x24',
+      },
+    ],
     stock: 101,
     isAvailable: true,
   },
@@ -260,6 +306,20 @@ const SAMPLE_PRODUCTS = [
     },
     imageUrl:
       'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=800&q=80',
+    images: [
+      {
+        url: 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'Girls',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1512909006721-3d6018887383?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'Boys',
+      },
+      {
+        url: 'https://images.unsplash.com/photo-1513885535751-8b9238bd345a?auto=format&fit=crop&w=800&q=80',
+        optionTag: 'Customized',
+      },
+    ],
     stock: 50,
     isAvailable: true,
   },
@@ -323,6 +383,13 @@ async function runSeed() {
           await existing.save();
           console.log(`Updated Cards to Gift Cards only on: ${existing.name}`);
         }
+      }
+
+      // Ensure every product has multi-photo gallery slides if none were uploaded yet
+      if (sample.images?.length > 0 && (!existing.images || existing.images.length === 0)) {
+        existing.images = sample.images;
+        await existing.save();
+        console.log(`Added multi-slide gallery images on: ${existing.name}`);
       }
     }
   } else {

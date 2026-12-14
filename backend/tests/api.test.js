@@ -654,3 +654,111 @@ test('Dynamic Categories CRUD & Product Multi-Image Gallery', async () => {
     .set('Authorization', `Bearer ${adminToken}`);
   assert.equal(delCat.status, 200);
 });
+
+test('Per-color Rose Quantities & Per-item Chocolate Box Quantities compute accurate rates', async () => {
+  const bqRes = await request(app)
+    .post('/api/products')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      name: 'Mix Color Rose Bouquet',
+      description: 'Separate counts per rose color',
+      category: 'Flower Bouquets',
+      stock: 30,
+      imageUrl: 'https://example.com/mix.jpg',
+      bouquetConfig: {
+        enabled: true,
+        types: [
+          {
+            name: 'Natural',
+            perRosePrice: 30,
+            photoExtraPrice: 100,
+            chocolateExtraPrice: 120,
+            customBasePrice: 50,
+            minRoses: 1,
+            maxRoses: 50,
+            isAvailable: true,
+          },
+        ],
+        colors: [
+          { name: 'Red Rose', isAvailable: true },
+          { name: 'White Rose', isAvailable: true },
+          { name: 'Pink Rose', isAvailable: true },
+        ],
+        customItems: [{ name: 'Fairy Lights', price: 80, isAvailable: true }],
+      },
+    });
+  assert.equal(bqRes.status, 201);
+  const mixBouquet = bqRes.body.product;
+
+  const chocRes = await request(app)
+    .post('/api/products')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      name: 'Test Chocolate Box',
+      description: 'Pick counts per chocolate',
+      category: 'Chocolate Boxes',
+      stock: 20,
+      imageUrl: 'https://example.com/choc.jpg',
+      hamperConfig: {
+        enabled: true,
+        allowCustomOption: true,
+        groups: [
+          {
+            name: 'Classic Gift Box',
+            basePrice: 60,
+            customExtraPrice: 0,
+            isAvailable: true,
+            items: [
+              { name: 'KitKat', price: 30, isAvailable: true },
+              { name: 'Munch', price: 20, isAvailable: true },
+            ],
+          },
+        ],
+      },
+    });
+  assert.equal(chocRes.status, 201);
+  const chocBox = chocRes.body.product;
+
+  await request(app).delete('/api/cart').set('Authorization', `Bearer ${secondUserToken}`);
+
+  // 3 Red + 2 White + 1 Pink = 6 roses * 30 = 180 + Photo 100 = 280
+  const cartMix = await request(app)
+    .post('/api/cart/items')
+    .set('Authorization', `Bearer ${secondUserToken}`)
+    .send({
+      productId: mixBouquet._id,
+      quantity: 1,
+      builderConfig: {
+        mode: 'bouquet',
+        bouquetType: 'Natural',
+        bouquetStyle: 'Rose with Photo',
+        colorQuantities: [
+          { name: 'Red Rose', quantity: 3 },
+          { name: 'White Rose', quantity: 2 },
+          { name: 'Pink Rose', quantity: 1 },
+        ],
+      },
+    });
+  assert.equal(cartMix.status, 200);
+  assert.equal(cartMix.body.cart.items[0].unitPrice, 280);
+  assert.equal(cartMix.body.cart.items[0].builderConfig.roseCount, 6);
+
+  // Chocolate Box: Base 60 + 3*KitKat(30) + 2*Munch(20) = 60 + 90 + 40 = 190
+  const cartChoc = await request(app)
+    .post('/api/cart/items')
+    .set('Authorization', `Bearer ${secondUserToken}`)
+    .send({
+      productId: chocBox._id,
+      quantity: 1,
+      builderConfig: {
+        mode: 'hamper',
+        hamperGroup: 'Classic Gift Box',
+        selectedAddons: [
+          { name: 'KitKat', quantity: 3 },
+          { name: 'Munch', quantity: 2 },
+        ],
+      },
+    });
+  assert.equal(cartChoc.status, 200);
+  assert.equal(cartChoc.body.cart.items[1].unitPrice, 190);
+});

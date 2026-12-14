@@ -40,10 +40,10 @@ interface Props {
   onSelectType: (typeObj: BouquetTypeConfig) => void;
   bouquetStyle: BouquetStyle;
   onSelectStyle: (style: BouquetStyle) => void;
-  roseColor: string;
-  onSelectColor: (color: string) => void;
-  roseCount: number;
-  onChangeRoseCount: (next: number) => void;
+  colorQuantities: Record<string, number>;
+  onChangeColorQty: (colorName: string, nextQty: number) => void;
+  fallbackRoseCount: number;
+  onChangeFallbackRoseCount: (next: number) => void;
   selectedAddons: string[];
   onToggleAddon: (name: string) => void;
 }
@@ -54,17 +54,25 @@ export function BouquetBuilderSection({
   onSelectType,
   bouquetStyle,
   onSelectStyle,
-  roseColor,
-  onSelectColor,
-  roseCount,
-  onChangeRoseCount,
+  colorQuantities,
+  onChangeColorQty,
+  fallbackRoseCount,
+  onChangeFallbackRoseCount,
   selectedAddons,
   onToggleAddon,
 }: Props) {
   const activeType =
     config.types.find((t) => t.name === bouquetType) || config.types[0];
-  const minRoses = bouquetStyle === 'Customized' ? 0 : Math.max(1, activeType?.minRoses || 1);
-  const maxRoses = Math.max(minRoses || 1, activeType?.maxRoses || 50);
+  const hasColors = Boolean(config.colors && config.colors.length > 0);
+  const minTotal =
+    bouquetStyle === 'Customized' ? 0 : Math.max(1, activeType?.minRoses || 1);
+  const maxTotal = Math.max(minTotal || 1, activeType?.maxRoses || 50);
+
+  const totalColorRoses = Object.values(colorQuantities).reduce(
+    (sum, n) => sum + Math.max(0, Number(n) || 0),
+    0
+  );
+  const effectiveRoseCount = hasColors ? totalColorRoses : fallbackRoseCount;
 
   const getStyleSublabel = (styleKey: BouquetStyle): string => {
     if (!activeType) return '';
@@ -127,49 +135,9 @@ export function BouquetBuilderSection({
         </View>
       </View>
 
-      {/* Step 2: Rose Color */}
-      {config.colors && config.colors.length > 0 ? (
-        <View style={styles.card}>
-          <Text style={styles.label}>2. Choose Rose Color</Text>
-          <View style={styles.rowWrap}>
-            {config.colors.map((c) => {
-              const active = c.name === roseColor;
-              const avail = c.isAvailable !== false;
-              const swatch = getColorSwatch(c.name);
-              return (
-                <TouchableOpacity
-                  key={c.name}
-                  disabled={!avail}
-                  style={[
-                    styles.colorChip,
-                    active && styles.colorChipActive,
-                    !avail && styles.disabledCard,
-                  ]}
-                  onPress={() => onSelectColor(c.name)}
-                >
-                  {swatch ? (
-                    <View style={[styles.swatchDot, { backgroundColor: swatch }]} />
-                  ) : null}
-                  <Text
-                    style={[
-                      styles.colorText,
-                      active && styles.colorTextActive,
-                      !avail && styles.strikeText,
-                    ]}
-                  >
-                    {c.name}
-                    {!avail ? ' (Off)' : ''}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
-
-      {/* Step 3: Bouquet Style */}
+      {/* Step 2: Bouquet Style */}
       <View style={styles.card}>
-        <Text style={styles.label}>3. Bouquet Style</Text>
+        <Text style={styles.label}>2. Bouquet Style</Text>
         <View style={styles.styleGrid}>
           {STYLES_LIST.map((st) => {
             const active = bouquetStyle === st.key;
@@ -196,58 +164,152 @@ export function BouquetBuilderSection({
         </View>
       </View>
 
-      {/* Step 4: Rose Count */}
-      <View style={styles.card}>
-        <View style={styles.countHeader}>
-          <View>
-            <Text style={styles.label}>4. Number of Roses</Text>
-            <Text style={styles.countHint}>
-              {activeType
-                ? `${roseCount} × ₹${activeType.perRosePrice} = ₹${roseCount * activeType.perRosePrice}`
-                : ''}
-            </Text>
+      {/* Step 3: Per-Color Rose Quantities */}
+      {hasColors ? (
+        <View style={styles.card}>
+          <View style={styles.countHeader}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>3. Choose Rose Colors &amp; Quantity</Text>
+              <Text style={styles.countHint}>
+                Set count separately for Red, White, Yellow, Pink (Max {maxTotal} total)
+              </Text>
+            </View>
+            <View style={styles.totalBadge}>
+              <Text style={styles.totalBadgeText}>
+                {effectiveRoseCount} {effectiveRoseCount === 1 ? 'Rose' : 'Roses'}
+              </Text>
+            </View>
           </View>
-          <View style={styles.stepper}>
-            <TouchableOpacity
-              style={styles.stepBtn}
-              onPress={() => onChangeRoseCount(Math.max(minRoses, roseCount - 1))}
-            >
-              <Ionicons name="remove" size={18} color={COLORS.text} />
-            </TouchableOpacity>
-            <Text style={styles.countVal}>{roseCount}</Text>
-            <TouchableOpacity
-              style={styles.stepBtn}
-              onPress={() => onChangeRoseCount(Math.min(maxRoses, roseCount + 1))}
-            >
-              <Ionicons name="add" size={18} color={COLORS.text} />
-            </TouchableOpacity>
-          </View>
-        </View>
 
-        <View style={styles.quickRow}>
-          {QUICK_ROSE_COUNTS.filter((n) => n >= minRoses && n <= maxRoses).map((n) => {
-            const active = roseCount === n;
+          {config.colors.map((c) => {
+            const avail = c.isAvailable !== false;
+            const qty = Math.max(0, colorQuantities[c.name] || 0);
+            const swatch = getColorSwatch(c.name);
+            const canDecrement = avail && qty > 0 && effectiveRoseCount > minTotal;
+            const canIncrement = avail && effectiveRoseCount < maxTotal;
+            const perRose = activeType?.perRosePrice || 0;
+
             return (
-              <TouchableOpacity
-                key={n}
-                style={[styles.quickChip, active && styles.quickChipActive]}
-                onPress={() => onChangeRoseCount(n)}
+              <View
+                key={c.name}
+                style={[
+                  styles.colorQtyRow,
+                  qty > 0 && styles.colorQtyRowActive,
+                  !avail && styles.disabledCard,
+                ]}
               >
-                <Text style={[styles.quickChipText, active && styles.quickChipTextActive]}>
-                  {n} {n === 1 ? 'Rose' : 'Roses'}
-                </Text>
-              </TouchableOpacity>
+                <View style={styles.colorInfo}>
+                  {swatch ? (
+                    <View style={[styles.swatchDot, { backgroundColor: swatch }]} />
+                  ) : null}
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[
+                        styles.colorName,
+                        !avail && styles.strikeText,
+                      ]}
+                    >
+                      {c.name}
+                      {!avail ? ' (Unavailable)' : ''}
+                    </Text>
+                    <Text style={styles.colorSub}>
+                      {qty > 0
+                        ? `${qty} × ₹${perRose} = ₹${qty * perRose}`
+                        : `₹${perRose} per rose`}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.stepper}>
+                  <TouchableOpacity
+                    style={styles.stepBtn}
+                    disabled={!canDecrement}
+                    onPress={() => onChangeColorQty(c.name, qty - 1)}
+                  >
+                    <Ionicons
+                      name="remove"
+                      size={16}
+                      color={canDecrement ? COLORS.primaryDark : COLORS.textMuted}
+                    />
+                  </TouchableOpacity>
+                  <Text style={styles.countVal}>{qty}</Text>
+                  <TouchableOpacity
+                    style={styles.stepBtn}
+                    disabled={!canIncrement}
+                    onPress={() => onChangeColorQty(c.name, qty + 1)}
+                  >
+                    <Ionicons
+                      name="add"
+                      size={16}
+                      color={canIncrement ? COLORS.primaryDark : COLORS.textMuted}
+                    />
+                  </TouchableOpacity>
+                </View>
+              </View>
             );
           })}
         </View>
-      </View>
+      ) : (
+        <View style={styles.card}>
+          <View style={styles.countHeader}>
+            <View>
+              <Text style={styles.label}>3. Number of Roses</Text>
+              <Text style={styles.countHint}>
+                {activeType
+                  ? `${fallbackRoseCount} × ₹${activeType.perRosePrice} = ₹${
+                      fallbackRoseCount * activeType.perRosePrice
+                    }`
+                  : ''}
+              </Text>
+            </View>
+            <View style={styles.stepper}>
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() =>
+                  onChangeFallbackRoseCount(Math.max(minTotal, fallbackRoseCount - 1))
+                }
+              >
+                <Ionicons name="remove" size={18} color={COLORS.text} />
+              </TouchableOpacity>
+              <Text style={styles.countVal}>{fallbackRoseCount}</Text>
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() =>
+                  onChangeFallbackRoseCount(Math.min(maxTotal, fallbackRoseCount + 1))
+                }
+              >
+                <Ionicons name="add" size={18} color={COLORS.text} />
+              </TouchableOpacity>
+            </View>
+          </View>
 
-      {/* Step 5: Custom Add-ons when Customized is chosen */}
+          <View style={styles.quickRow}>
+            {QUICK_ROSE_COUNTS.filter((n) => n >= minTotal && n <= maxTotal).map((n) => {
+              const active = fallbackRoseCount === n;
+              return (
+                <TouchableOpacity
+                  key={n}
+                  style={[styles.quickChip, active && styles.quickChipActive]}
+                  onPress={() => onChangeFallbackRoseCount(n)}
+                >
+                  <Text
+                    style={[styles.quickChipText, active && styles.quickChipTextActive]}
+                  >
+                    {n} {n === 1 ? 'Rose' : 'Roses'}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {/* Step 4: Custom Add-ons when Customized is chosen */}
       {bouquetStyle === 'Customized' &&
       config.customItems &&
       config.customItems.length > 0 ? (
         <View style={styles.card}>
-          <Text style={styles.label}>5. Customize Items &amp; Add-ons</Text>
+          <Text style={styles.label}>4. Customize Items &amp; Add-ons</Text>
           <Text style={styles.countHint}>
             Tick items to add to your customized bouquet:
           </Text>
@@ -270,12 +332,7 @@ export function BouquetBuilderSection({
                   size={21}
                   color={checked ? COLORS.primary : COLORS.textMuted}
                 />
-                <Text
-                  style={[
-                    styles.checkLabel,
-                    !avail && styles.strikeText,
-                  ]}
-                >
+                <Text style={[styles.checkLabel, !avail && styles.strikeText]}>
                   {item.name}
                 </Text>
                 <Text style={styles.checkPrice}>
@@ -344,36 +401,6 @@ const styles = StyleSheet.create({
   typeSubActive: {
     color: COLORS.accentGold,
   },
-  colorChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBg,
-  },
-  colorChipActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  swatchDot: {
-    width: 13,
-    height: 13,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-  },
-  colorText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.text,
-  },
-  colorTextActive: {
-    color: '#FFFFFF',
-  },
   styleGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -419,22 +446,73 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontWeight: '600',
   },
+  totalBadge: {
+    backgroundColor: COLORS.primaryLight,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  totalBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: COLORS.primaryDark,
+  },
+  colorQtyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    padding: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.inputBg,
+  },
+  colorQtyRowActive: {
+    backgroundColor: COLORS.primaryLight,
+    borderColor: COLORS.primary,
+  },
+  colorInfo: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  swatchDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  colorName: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: COLORS.text,
+  },
+  colorSub: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
     borderColor: COLORS.primary,
     borderRadius: 999,
-    backgroundColor: COLORS.primaryLight,
+    backgroundColor: COLORS.surface,
   },
   stepBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   countVal: {
-    minWidth: 32,
+    minWidth: 26,
     textAlign: 'center',
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '900',
     color: COLORS.primaryDark,
   },

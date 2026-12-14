@@ -298,7 +298,7 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
     return Array.from(tags);
   }, [pricingMode, bouquetTypes, bouquetColors, hamperGroups, variants]);
 
-  const addGalleryPhoto = async () => {
+  const addGalleryPhoto = async (replaceIndex?: number) => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       Alert.alert('Permission Needed', 'Please allow photo library access.');
@@ -342,20 +342,45 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
       )) as { imageUrl?: string; imagePublicId?: string };
 
       if (uploaded.imageUrl) {
-        setGalleryImages((prev) => [
-          ...prev,
-          {
-            url: uploaded.imageUrl!,
-            publicId: uploaded.imagePublicId || '',
-            optionTag: '',
-          },
-        ]);
+        if (typeof replaceIndex === 'number') {
+          setGalleryImages((prev) =>
+            prev.map((item, i) =>
+              i === replaceIndex
+                ? {
+                    ...item,
+                    url: uploaded.imageUrl!,
+                    publicId: uploaded.imagePublicId || '',
+                  }
+                : item
+            )
+          );
+        } else {
+          setGalleryImages((prev) => [
+            ...prev,
+            {
+              url: uploaded.imageUrl!,
+              publicId: uploaded.imagePublicId || '',
+              optionTag: '',
+            },
+          ]);
+        }
       }
     } catch (err) {
       Alert.alert('Upload Failed', extractErrorMessage(err, 'Could not upload slide photo'));
     } finally {
       setUploadingGallery(false);
     }
+  };
+
+  const moveGallerySlideUp = (idx: number) => {
+    if (idx <= 0) return;
+    setGalleryImages((prev) => {
+      const next = [...prev];
+      const temp = next[idx - 1];
+      next[idx - 1] = next[idx];
+      next[idx] = temp;
+      return next;
+    });
   };
 
   const pickImage = async () => {
@@ -547,6 +572,15 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
         pricingMode === 'variants' ? 0 : Math.max(0, Number(stock.trim() || '50'));
       const priceNum = pricingMode === 'single' ? Number(price.trim()) : 0;
 
+      const cleanedGallery = galleryImages
+        .filter((g) => (g.url || '').trim())
+        .map((g) => ({
+          ...(g._id ? { _id: g._id } : {}),
+          url: g.url.trim(),
+          publicId: g.publicId || '',
+          optionTag: (g.optionTag || '').trim(),
+        }));
+
       if (pickedAsset) {
         const formData = new FormData();
         formData.append('name', name.trim());
@@ -562,7 +596,7 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
         formData.append('variants', JSON.stringify(formattedVariants));
         formData.append('bouquetConfig', JSON.stringify(bouquetConfigPayload));
         formData.append('hamperConfig', JSON.stringify(hamperConfigPayload));
-        formData.append('images', JSON.stringify(galleryImages));
+        formData.append('images', JSON.stringify(cleanedGallery));
 
         const filename = pickedAsset.fileName || `gift-${Date.now()}.jpg`;
         const mimeType = pickedAsset.mimeType || 'image/jpeg';
@@ -601,8 +635,8 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
           variants: formattedVariants,
           bouquetConfig: bouquetConfigPayload,
           hamperConfig: hamperConfigPayload,
-          imageUrl: imageUrl.trim() || galleryImages[0]?.url || '',
-          images: galleryImages,
+          imageUrl: imageUrl.trim() || cleanedGallery[0]?.url || '',
+          images: cleanedGallery,
         };
 
         if (isEditing) {
@@ -744,88 +778,150 @@ export function AdminProductFormScreen({ route, navigation }: Props) {
 
         {/* Multi-Photo Option-Linked Product Slider */}
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Option &amp; Gallery Slides</Text>
+          <Text style={styles.sectionTitle}>Option &amp; Gallery Slides ({galleryImages.length})</Text>
           <Text style={styles.subHint}>
-            Add multiple photos and optionally tag each to an option (e.g. Red Rose, Natural, Girls, Boys, Mini Card) so the slide changes automatically when selected.
+            Add, replace, reorder, or delete slider photos for any product (Bouquet, Gift Card, Frame, Chocolate Box, Hamper). Tag a photo to jump to it when selected!
           </Text>
 
           {galleryImages.map((img, gIdx) => (
-            <View key={`gal-${gIdx}-${img.url}`} style={styles.galleryItem}>
-              <Image source={{ uri: img.url }} style={styles.galleryThumb} />
-              <View style={{ flex: 1, gap: 6 }}>
-                <TextInput
-                  style={styles.input}
-                  value={img.optionTag || ''}
-                  onChangeText={(val) =>
-                    setGalleryImages((prev) =>
-                      prev.map((item, i) =>
-                        i === gIdx ? { ...item, optionTag: val } : item
+            <View key={`gal-${gIdx}`} style={styles.galleryCard}>
+              <View style={styles.galleryTopRow}>
+                {img.url ? (
+                  <Image source={{ uri: img.url }} style={styles.galleryThumb} />
+                ) : (
+                  <View style={[styles.galleryThumb, { alignItems: 'center', justifyContent: 'center' }]}>
+                    <Ionicons name="image-outline" size={22} color={COLORS.textMuted} />
+                  </View>
+                )}
+                <View style={{ flex: 1, gap: 6 }}>
+                  <TextInput
+                    style={styles.input}
+                    value={img.url}
+                    onChangeText={(val) =>
+                      setGalleryImages((prev) =>
+                        prev.map((item, i) =>
+                          i === gIdx ? { ...item, url: val, publicId: '' } : item
+                        )
                       )
-                    )
-                  }
-                  placeholder="Link to option (e.g. Red Rose / Girls)"
-                />
-                {optionTagSuggestions.length > 0 ? (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ gap: 6 }}
-                  >
-                    {optionTagSuggestions.map((tag) => {
-                      const active =
-                        (img.optionTag || '').trim().toLowerCase() === tag.toLowerCase();
-                      return (
-                        <TouchableOpacity
-                          key={tag}
-                          style={[styles.tagChip, active && styles.tagChipActive]}
-                          onPress={() =>
-                            setGalleryImages((prev) =>
-                              prev.map((item, i) =>
-                                i === gIdx
-                                  ? { ...item, optionTag: active ? '' : tag }
-                                  : item
-                              )
-                            )
-                          }
-                        >
-                          <Text
-                            style={[
-                              styles.tagChipText,
-                              active && styles.tagChipTextActive,
-                            ]}
-                          >
-                            {tag}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                ) : null}
+                    }
+                    placeholder="Slide Image URL (https://...)"
+                    autoCapitalize="none"
+                  />
+                  <TextInput
+                    style={styles.input}
+                    value={img.optionTag || ''}
+                    onChangeText={(val) =>
+                      setGalleryImages((prev) =>
+                        prev.map((item, i) =>
+                          i === gIdx ? { ...item, optionTag: val } : item
+                        )
+                      )
+                    }
+                    placeholder="Option tag (e.g. Red Rose / Girls / Mini Gift Card)"
+                  />
+                </View>
               </View>
-              <TouchableOpacity
-                onPress={() =>
-                  setGalleryImages((prev) => prev.filter((_, i) => i !== gIdx))
-                }
-              >
-                <Ionicons name="trash-outline" size={20} color={COLORS.danger} />
-              </TouchableOpacity>
+
+              {optionTagSuggestions.length > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 6 }}
+                >
+                  {optionTagSuggestions.map((tag) => {
+                    const active =
+                      (img.optionTag || '').trim().toLowerCase() === tag.toLowerCase();
+                    return (
+                      <TouchableOpacity
+                        key={tag}
+                        style={[styles.tagChip, active && styles.tagChipActive]}
+                        onPress={() =>
+                          setGalleryImages((prev) =>
+                            prev.map((item, i) =>
+                              i === gIdx
+                                ? { ...item, optionTag: active ? '' : tag }
+                                : item
+                            )
+                          )
+                        }
+                      >
+                        <Text
+                          style={[
+                            styles.tagChipText,
+                            active && styles.tagChipTextActive,
+                          ]}
+                        >
+                          {tag}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
+
+              <View style={styles.galleryActionsRow}>
+                <TouchableOpacity
+                  style={styles.galleryMiniBtn}
+                  disabled={uploadingGallery}
+                  onPress={() => addGalleryPhoto(gIdx)}
+                >
+                  <Ionicons name="camera-outline" size={14} color={COLORS.primaryDark} />
+                  <Text style={styles.galleryMiniText}>Replace Photo</Text>
+                </TouchableOpacity>
+
+                {gIdx > 0 ? (
+                  <TouchableOpacity
+                    style={styles.galleryMiniBtn}
+                    onPress={() => moveGallerySlideUp(gIdx)}
+                  >
+                    <Ionicons name="arrow-up" size={14} color={COLORS.primaryDark} />
+                    <Text style={styles.galleryMiniText}>Move Up</Text>
+                  </TouchableOpacity>
+                ) : null}
+
+                <TouchableOpacity
+                  style={[styles.galleryMiniBtn, { borderColor: COLORS.danger }]}
+                  onPress={() =>
+                    setGalleryImages((prev) => prev.filter((_, i) => i !== gIdx))
+                  }
+                >
+                  <Ionicons name="trash-outline" size={14} color={COLORS.danger} />
+                  <Text style={[styles.galleryMiniText, { color: COLORS.danger }]}>
+                    Delete
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ))}
 
-          <TouchableOpacity
-            style={styles.addRowBtn}
-            disabled={uploadingGallery}
-            onPress={addGalleryPhoto}
-          >
-            {uploadingGallery ? (
-              <ActivityIndicator size="small" color={COLORS.primary} />
-            ) : (
-              <>
-                <Ionicons name="images-outline" size={18} color={COLORS.primary} />
-                <Text style={styles.addRowText}>Add Product Slide Photo</Text>
-              </>
-            )}
-          </TouchableOpacity>
+          <View style={styles.row}>
+            <TouchableOpacity
+              style={[styles.addRowBtn, { flex: 1 }]}
+              disabled={uploadingGallery}
+              onPress={() => addGalleryPhoto()}
+            >
+              {uploadingGallery ? (
+                <ActivityIndicator size="small" color={COLORS.primary} />
+              ) : (
+                <>
+                  <Ionicons name="images-outline" size={18} color={COLORS.primary} />
+                  <Text style={styles.addRowText}>Upload Slide Photo</Text>
+                </>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.addRowBtn, { flex: 0.7 }]}
+              onPress={() =>
+                setGalleryImages((prev) => [
+                  ...prev,
+                  { url: '', publicId: '', optionTag: '' },
+                ])
+              }
+            >
+              <Ionicons name="link-outline" size={17} color={COLORS.primary} />
+              <Text style={styles.addRowText}>Add URL</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={styles.card}>
@@ -1282,21 +1378,45 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: COLORS.primary,
   },
-  galleryItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+  galleryCard: {
     backgroundColor: COLORS.inputBg,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 8,
+    padding: 10,
+    gap: 8,
+  },
+  galleryTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   galleryThumb: {
-    width: 60,
-    height: 60,
+    width: 68,
+    height: 68,
     borderRadius: 10,
     backgroundColor: COLORS.surface,
+  },
+  galleryActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  galleryMiniBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  galleryMiniText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primaryDark,
   },
   tagChip: {
     paddingHorizontal: 9,
